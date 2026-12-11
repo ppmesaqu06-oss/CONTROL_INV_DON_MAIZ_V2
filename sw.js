@@ -2,7 +2,7 @@
    Estrategia: cache-first. En la primera carga guarda la app completa;
    desde ahí abre sin internet, sin señal y sin datos. */
 
-const CACHE = 'recinv-alpina-donmaiz-v1';
+const CACHE = 'recinv-alpina-donmaiz-v2';
 
 const ASSETS = [
   './',
