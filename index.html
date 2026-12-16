@@ -137,6 +137,22 @@ tbody tr:nth-child(even){background:var(--input-bg);}
 .scan-video-wrap video{width:100%;height:100%;object-fit:cover;}
 .scan-frame{position:absolute;left:10%;right:10%;top:38%;height:22%;border:3px solid var(--yellow);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.42);pointer-events:none;}
 .scan-hint{padding:14px 16px calc(18px + env(safe-area-inset-bottom));text-align:center;color:#fff;background:#000;font-size:.9em;opacity:.85;}
+
+.gate{position:fixed;inset:0;z-index:20000;background:linear-gradient(135deg,var(--blue) 0%,var(--blue-2) 100%);display:none;align-items:center;justify-content:center;padding:20px;}
+.gate.show{display:flex;}
+.gate-card{background:#fff;color:#13316F;border-radius:18px;padding:24px 20px;width:100%;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.35);text-align:center;}
+.gate-card h2{font-size:1.1em;margin:0 0 6px;}
+.gate-card p{margin:0 0 14px;color:#5E6B7E;font-size:.92em;}
+.gate-input{display:flex;gap:8px;margin-bottom:8px;}
+.gate-input input{flex:1;min-width:0;padding:13px;border:2px solid #d3dbe9;border-radius:12px;font-size:1em;}
+.gate-input button{flex:0 0 46px;border:none;border-radius:12px;background:#e8eef9;font-size:1.1em;cursor:pointer;}
+.gate-error{min-height:20px;color:#c0392b;font-size:.88em;margin-bottom:8px;}
+.gate-hint{margin-top:12px;color:#8a93a3;font-size:.8em;}
+.centro-line{margin:8px 0 0;}
+.centro-btn{background:#eef3fb;color:var(--blue);border:1px solid #cfd9ec;border-radius:999px;padding:6px 12px;font-weight:700;font-size:.85em;cursor:pointer;}
+.update-toast{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:15000;background:#13316F;color:#fff;border-radius:14px;padding:12px 14px;display:none;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:.9em;}
+.update-toast.show{display:flex;}
+.update-toast button{background:var(--yellow);color:#13316F;border:none;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;}
 /* ---- Separación ---- */
 .sep-view,.sep-dlg,.sep-flash{display:none;}
 body.sep-on .sep-view{display:block;}
@@ -170,6 +186,10 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
 .sep-dlg.abierto{display:flex;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:14px;}
 .sep-dlg .card{width:100%;max-width:460px;max-height:90vh;overflow:auto;margin:0;}
 .sep-dlg .form-group{margin-top:10px;}
+.app-ver{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-weight:800;color:var(--muted);font-size:.85em;}
+.app-ver button{border:1.5px solid var(--border);background:var(--input-bg);color:var(--text);border-radius:10px;padding:9px 14px;font-weight:800;font-size:1em;cursor:pointer;}
+.app-ver button:disabled{opacity:.5;}
+.app-ver-msg{font-size:.82em;font-weight:700;color:var(--muted);margin-top:6px;}
 </style>
 </head>
 <body>
@@ -189,6 +209,9 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
     </div>
     <h2 id="main_title">Inventario Cíclico Alpina - Don Maíz</h2>
     <p class="service-line">Inventario y Recibo</p>
+    <p class="centro-line"><button type="button" id="centroBtn" class="centro-btn" onclick="cambiarCentro()">📍 Centro: —</button></p>
+    <div class="app-ver"><button type="button" id="btnActualizarApp">🔄 Actualizar app</button><span id="appVersion">v6.0</span></div>
+    <div id="appActualizarMsg" class="app-ver-msg" role="status"></div>
   </section>
 
   <section class="card op-card">
@@ -314,6 +337,55 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
     </div>
   </section>
 
+  <section class="card" id="pesoSection" style="display:none;">
+    <label style="font-weight:800;">⚖️ Peso por Viaje (histórico, no se borra con los módulos)</label>
+    <div id="pesoResumen" style="margin:8px 0 12px; color:#555; font-size:0.92em;">0 viaje(s) registrados · 0.00 ton acumuladas</div>
+    <div id="pesoAviso" style="margin:-4px 0 10px; color:#555; font-size:0.85em;"></div>
+    <div class="table-scroll" style="max-height:220px; overflow-y:auto;">
+      <table style="width:100%; font-size:0.85em;">
+        <thead><tr><th>Fecha</th><th>Remolque ▸ SKU</th><th>Kg</th><th></th><th></th></tr></thead>
+        <tbody id="pesoHistorialBody"></tbody>
+      </table>
+    </div>
+    <div class="form-group" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-save btn-small" onclick="exportarReportePeso()">📊 Reporte de Peso (Día/Semana/Mes/Año)</button>
+      <button class="btn btn-danger btn-small" onclick="borrarHistorialPeso()">🗑️ Borrar Historial de Peso</button>
+    </div>
+
+
+    <div class="form-group" style="margin-top:14px;">
+      <label style="font-weight:800;">✉️ Enviar pesos a Google Drive por correo</label>
+      <input type="email" id="correoDestino" placeholder="Correo que recibe los pesos (ej. nombre@alpina.com)" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+        <button class="btn btn-slate btn-small" onclick="guardarCorreoDestino()">💾 Guardar correo</button>
+        <button class="btn btn-save btn-small" onclick="enviarPesosPorCorreo()">✉️ Enviar pendientes por correo</button>
+      </div>
+      <div id="correoEstado" style="margin-top:8px; font-size:0.85em; color:#555;"></div>
+      <div id="correoConfirmar" style="display:none; margin-top:8px; padding:10px; background:#fff8e1; border:1px solid #f1d98a; border-radius:10px; font-size:0.9em; color:#5b4a00;">
+        <div id="correoConfirmarTexto"></div>
+        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+          <button class="btn btn-save btn-small" onclick="confirmarCorreoEnviado(true)">✅ Ya lo envié</button>
+          <button class="btn btn-slate btn-small" onclick="confirmarCorreoEnviado(false)">↩ No lo envié</button>
+        </div>
+      </div>
+    </div>
+
+    <details style="margin-top:14px;">
+      <summary style="font-weight:700; cursor:pointer;">🌐 Enlace directo (opcional, si Google lo permite)</summary>
+      <div class="form-group" style="margin-top:10px;">
+        <label>Link de la Aplicación Web (Apps Script)</label>
+        <input type="text" id="driveUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+      </div>
+      <div class="form-group" style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-slate btn-small" onclick="guardarDriveUrl()">💾 Guardar Link</button>
+        <button class="btn btn-slate btn-small" onclick="probarConexionDrive()">🔍 Probar conexión</button>
+        <button class="btn btn-save btn-small" onclick="sincronizarConDrive()">🔄 Sincronizar Pendientes</button>
+      </div>
+      <div id="driveEstado" style="margin-top:8px; font-size:0.85em; color:#555;"></div>
+      <a id="driveLibroLink" href="#" target="_blank" rel="noopener" style="display:none; margin-top:8px; font-weight:700;">📂 Abrir la hoja de este centro en Google Drive</a>
+    </details>
+  </section>
+
   <div id="sepView" class="sep-view">
     <section class="card">
       <label class="lbl" for="sepResp">👤 Responsable</label>
@@ -379,7 +451,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
   <div id="sepDlg" class="sep-dlg"></div>
   <div id="sepFlash" class="sep-flash" aria-hidden="true"></div>
 
-  <footer class="foot">Alpina Productos Alimenticios S.A. · Servicio a Don Maíz</footer>
+  <footer class="foot">Alpina Productos Alimenticios S.A. · Servicio a Don Maíz<span id="verApp"></span></footer>
 
 </main>
 
@@ -504,7 +576,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         // archivos ya están locales y la app es offline por naturaleza).
         if ('serviceWorker' in navigator &&
             (location.protocol === 'https:' || location.protocol === 'http:')) {
+            const teniaControlador = !!navigator.serviceWorker.controller;
             navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+            navigator.serviceWorker.addEventListener('controllerchange', function () {
+                if (!teniaControlador) return;
+                const t = document.getElementById('updateToast');
+                if (t) t.classList.add('show');
+            });
         }
     })();
 
@@ -523,6 +601,1024 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     let records = [];
     let currentItem = null;
     let embalajes = {"1": 10, "1296": 15, "1306": 20, "1764": 7, "1803": 36, "1931": 20, "20": 29, "202": 5, "2051": 20, "2235": 9, "2648": 15, "3401": 15, "3430": 7, "3447": 13, "3584": 12, "3591": 12, "3607": 15, "385": 12, "4024": 8, "4208": 6, "4222": 12, "4369": 11, "4481": 8, "46": 24, "464": 20, "4669": 20, "471": 24, "4717": 6, "5": 15, "5180": 15, "521": 24, "720": 24, "7213": 24, "8640": 29, "9417": 12};
+
+    // ============================================================
+    // CENTROS — cada sede entra con su clave: "Alpina" + código del centro.
+    // Sirve para identificar la sede (nombre de los archivos y carpeta de
+    // Google Drive donde se guardan los pesos). OJO: no es una barrera de
+    // seguridad fuerte, el código de la app es público; la protección real
+    // de los datos está en los permisos de Google Drive.
+    // ============================================================
+    const APP_VERSION = 'v6.0';
+    const CENTROS = {
+        '4803': { nombre: 'Antioquia',    archivo: 'ANTIOQUIA-4803' },
+        '4801': { nombre: 'Sopó',         archivo: 'SOPO-4801' },
+        '4812': { nombre: 'Galapa',       archivo: 'GALAPA-4812' },
+        '4811': { nombre: 'Bogotá',       archivo: 'BOGOTA-4811' },
+        '4817': { nombre: 'Cali-Pereira', archivo: 'CALI-PEREIRA-4817' }
+    };
+    window.centroActual = null;
+
+    function centroDesdeClave(txt) {
+        const t = String(txt || '').trim().toLowerCase();
+        for (const cod in CENTROS) {
+            if (t === 'alpina' + cod) return cod;
+        }
+        return null;
+    }
+
+    function etiquetaCentro() {
+        const c = CENTROS[window.centroActual];
+        return c ? c.nombre + ' (' + window.centroActual + ')' : 'Sin centro';
+    }
+
+    function tituloCentro() {
+        return window.centroActual ? ' — ' + etiquetaCentro() : '';
+    }
+
+    function pintarCentro() {
+        const b = document.getElementById('centroBtn');
+        if (b) b.textContent = '📍 Centro: ' + etiquetaCentro() + ' · Cambiar';
+    }
+
+    function mostrarGate() {
+        const g = document.getElementById('loginGate');
+        if (!g) return;
+        g.classList.add('show');
+        const i = document.getElementById('gateClave');
+        if (i) { i.value = ''; setTimeout(() => { try { i.focus(); } catch (e) {} }, 50); }
+        const er = document.getElementById('gateError');
+        if (er) er.textContent = '';
+    }
+
+    function ocultarGate() {
+        const g = document.getElementById('loginGate');
+        if (g) g.classList.remove('show');
+    }
+
+    window.intentarLogin = function (clave) {
+        const cod = centroDesdeClave(clave);
+        if (!cod) return false;
+        window.centroActual = cod;
+        try { localStorage.setItem('inv_centro_v1', cod); } catch (e) {}
+        pintarCentro();
+        ocultarGate();
+        if (typeof renderHistorialPeso === 'function') renderHistorialPeso();
+        return true;
+    };
+
+    function gateEntrar() {
+        const i = document.getElementById('gateClave');
+        const er = document.getElementById('gateError');
+        if (window.intentarLogin(i ? i.value : '')) return;
+        if (er) er.textContent = 'Clave incorrecta. Revisa e intenta de nuevo.';
+    }
+
+    function gateVerClave() {
+        const i = document.getElementById('gateClave');
+        if (i) i.type = (i.type === 'password') ? 'text' : 'password';
+    }
+
+    function cambiarCentro() {
+        if (!confirm('¿Cambiar de centro?\n\nLos datos guardados en este celular se conservan; solo se te pedirá la clave del otro centro.')) return;
+        try { localStorage.removeItem('inv_centro_v1'); } catch (e) {}
+        window.centroActual = null;
+        pintarCentro();
+        if (typeof renderHistorialPeso === 'function') renderHistorialPeso();
+        mostrarGate();
+    }
+
+    function iniciarCentro() {
+        let guardado = null;
+        try { guardado = localStorage.getItem('inv_centro_v1'); } catch (e) {}
+        if (guardado && CENTROS[guardado]) {
+            window.centroActual = guardado;
+            pintarCentro();
+        } else {
+            pintarCentro();
+            mostrarGate();
+        }
+    }
+
+    // ---------- Nombres de archivo descriptivos (sin tildes ni espacios) ----------
+    function limpiarParaArchivo(s, vacio) {
+        const t = String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+            .replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        return t || vacio;
+    }
+
+    function sellosFecha() {
+        const d = new Date();
+        const p = n => String(n).padStart(2, '0');
+        return p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear() + '_' + p(d.getHours()) + p(d.getMinutes());
+    }
+
+    function fechaHoraStr() {
+        const d = new Date();
+        const p = n => String(n).padStart(2, '0');
+        return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+
+    // Ej.: DONMAIZ_RECIBO_WFC-123_ANTIOQUIA-4803_05-10-2026_1432.xlsx
+    function nombreArchivoExcel(proceso, detalle) {
+        const c = CENTROS[window.centroActual];
+        const partes = ['DONMAIZ', proceso];
+        if (detalle) partes.push(detalle);
+        partes.push(c ? c.archivo : 'SIN-CENTRO');
+        partes.push(sellosFecha());
+        return partes.join('_') + '.xlsx';
+    }
+
+    // Textos de la franja amarilla dentro de cada Excel.
+    function lineaCentroExcel() {
+        return (window.centroActual ? ' · Centro ' + etiquetaCentro() : '') + ' · Generado ' + fechaHoraStr();
+    }
+
+    // ============================================================
+    // PESO POR VIAJE — tabla SKU -> (unidades por cubeta, gramos por
+    // UNIDAD o paquete), usada solo para calcular el peso del Recibo.
+    // No reemplaza ni toca la tabla "embalajes" existente.
+    // ============================================================
+    const tablaPesos = {"1":{"emb":10.0,"gramaje":1000.0},"5":{"emb":15.0,"gramaje":500.0},"6":{"emb":14.0,"gramaje":500.0},"17":{"emb":24.0,"gramaje":350.0},"20":{"emb":29.0,"gramaje":350.0},"36":{"emb":20.0,"gramaje":400.0},"202":{"emb":5.0,"gramaje":1400.0},"203":{"emb":5.0,"gramaje":2000.0},"224":{"emb":9.0,"gramaje":1100.0},"385":{"emb":12.0,"gramaje":600.0},"386":{"emb":34.0,"gramaje":120.0},"464":{"emb":20.0,"gramaje":350.0},"471":{"emb":24.0,"gramaje":300.0},"521":{"emb":12.0,"gramaje":800.0},"1296":{"emb":15.0,"gramaje":400.0},"1306":{"emb":20.0,"gramaje":400.0},"1764":{"emb":7.0,"gramaje":1200.0},"1931":{"emb":20.0,"gramaje":400.0},"2051":{"emb":20.0,"gramaje":400.0},"2235":{"emb":9.0,"gramaje":1000.0},"2262":{"emb":15.0,"gramaje":180.0},"2641":{"emb":6.0,"gramaje":1500.0},"2648":{"emb":15.0,"gramaje":360.0},"3401":{"emb":15.0,"gramaje":700.0},"3426":{"emb":15.0,"gramaje":312.0},"3430":{"emb":7.0,"gramaje":1165.0},"3447":{"emb":13.0,"gramaje":800.0},"3584":{"emb":12.0,"gramaje":900.0},"3591":{"emb":12.0,"gramaje":900.0},"3607":{"emb":15.0,"gramaje":480.0},"4024":{"emb":7.0,"gramaje":1400.0},"4208":{"emb":6.0,"gramaje":1750.0},"4222":{"emb":12.0,"gramaje":696.0},"4262":{"emb":30.0,"gramaje":360.0},"4369":{"emb":11.0,"gramaje":1100.0},"4405":{"emb":15.0,"gramaje":240.0},"4406":{"emb":15.0,"gramaje":240.0},"4407":{"emb":10.0,"gramaje":400.0},"4481":{"emb":8.0,"gramaje":960.0},"4505":{"emb":10.0,"gramaje":400.0},"4507":{"emb":15.0,"gramaje":240.0},"4669":{"emb":20.0,"gramaje":350.0},"4992":{"emb":40.0,"gramaje":175.0},"4717":{"emb":6.0,"gramaje":350},"4710":{"emb":18.0,"gramaje":400.0},"9309":{"emb":24.0,"gramaje":400.0},"9416":{"emb":5.0,"gramaje":1000.0},"9417":{"emb":12.0,"gramaje":600.0},"9622":{"emb":25.0,"gramaje":350.0},"5180":{"emb":15.0,"gramaje":500.0},"7213":{"emb":24.0,"gramaje":300.0},"720":{"emb":24.0,"gramaje":320.0},"46+386":{"emb":12.0,"gramaje":1000.0},"CAN001":{"emb":10.0,"gramaje":1000.0},"CAN002":{"emb":18.0,"gramaje":400.0},"CAN006":{"emb":20.0,"gramaje":400.0},"4719":{"emb":24.0,"gramaje":400.0}};
+
+    // Gramos de UNA unidad leídos de la descripción: "4 U 400 G", "1.400 g.", "350 Grm.", "1 KG".
+    function gramosDesdeDescripcion(desc) {
+        const re = /(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(KG|KILO|GRAMOS|GRM|GRS|GR|G)\b\.?/gi;
+        let m, ultimo = null;
+        while ((m = re.exec(String(desc || ''))) !== null) ultimo = m;
+        if (!ultimo) return null;
+        const unidad = ultimo[2].toUpperCase();
+        if (unidad === 'KG' || unidad === 'KILO') return parseFloat(ultimo[1].replace(',', '.')) * 1000;
+        return parseFloat(ultimo[1].replace(/[.,]/g, ''));
+    }
+
+    // Peso de un SKU: primero la tabla de gramajes; si no está, los gramos de la descripción.
+    function infoPeso(referencia) {
+        const ref = String(referencia);
+        const t = tablaPesos[ref];
+        if (t) return { gramaje: t.gramaje, emb: t.emb, fuente: 'tabla' };
+        const item = catalog.find(c => String(c.REFERENCIA) === ref);
+        const g = item ? gramosDesdeDescripcion(item["DESCRIPCIÓN"]) : null;
+        if (g) return { gramaje: g, emb: embalajes[ref] || 0, fuente: 'descripcion' };
+        return null;
+    }
+
+    function pesoKgItem(referencia, cubetas, unidades, embalaje) {
+        // Peso = (cubetas x unidades por cubeta + sueltas) x gramos por unidad.
+        const t = infoPeso(referencia);
+        if (!t) return 0;
+        const emb = (embalaje !== undefined && embalaje !== null && embalaje !== '') ? Number(embalaje) : t.emb;
+        const unidadesTotales = ((cubetas || 0) * (emb || 0)) + (unidades || 0);
+        return unidadesTotales * t.gramaje / 1000;
+    }
+
+    function fechaHoyStr() {
+        const d = new Date();
+        return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    }
+
+    window.historialViajes = [];
+    try { window.historialViajes = JSON.parse(localStorage.getItem('inv_historial_viajes_v1') || '[]'); } catch (e) { window.historialViajes = []; }
+
+    function guardarHistorialViajes() {
+        localStorage.setItem('inv_historial_viajes_v1', JSON.stringify(historialViajes));
+    }
+
+    // Revisa duplicados y registra el viaje actual (remolque + fecha de
+    // hoy) en el historial permanente. Devuelve false si el usuario
+    // decide CANCELAR por ser un duplicado (el export se debe abortar).
+    function escHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Solo los viajes del centro activo (los registros viejos sin centro cuentan como del activo).
+    function viajesDelCentro() {
+        return historialViajes.filter(v => (v.CENTRO || window.centroActual) === window.centroActual);
+    }
+
+    function firmaItems(items) {
+        return (items || []).map(it => it.REFERENCIA + ':' + (it.CUBETAS || 0) + ':' + (it.UNIDADES || 0)).sort().join('|');
+    }
+
+    // Peso de cada línea = unidades físicas × gramaje por unidad (de la tabla).
+    function construirItemsViaje(regs) {
+        const items = [];
+        const sinPeso = [];
+        const estimados = [];
+        let kg = 0;
+        regs.forEach(r => {
+            const ref = String(r.REFERENCIA);
+            const info = infoPeso(ref);
+            const k = pesoKgItem(r.REFERENCIA, r.CUBETAS, r.UNIDADES, r.EMBALAJE);
+            if (!info && sinPeso.indexOf(ref) < 0) sinPeso.push(ref);
+            if (info && info.fuente === 'descripcion' && estimados.indexOf(ref) < 0) estimados.push(ref);
+            kg += k;
+            items.push({ REFERENCIA: r.REFERENCIA, DESCRIPCION: r["DESCRIPCIÓN"], CUBETAS: r.CUBETAS, UNIDADES: r.UNIDADES, FISICO: r.FISICO, PESO_KG: k, PESO_FUENTE: info ? info.fuente : 'sin_peso' });
+        });
+        return { items, kg, sinPeso, estimados };
+    }
+
+    // ------------------------------------------------------------
+    // PESO POR SKU. Un mismo SKU puede venir en varias líneas (una por fecha
+    // de vencimiento): aquí se junta POR SKU y se calcula su peso; después
+    // se suma el total de unidades recibidas y el total de peso del viaje.
+    // ------------------------------------------------------------
+    function compararSku(a, b) {
+        const na = /^\d+$/.test(a), nb = /^\d+$/.test(b);
+        if (na && nb) return parseInt(a, 10) - parseInt(b, 10);
+        if (na !== nb) return na ? -1 : 1;
+        return a < b ? -1 : (a > b ? 1 : 0);
+    }
+
+    function agruparItemsPorSku(items) {
+        const mapa = {};
+        (items || []).forEach(it => {
+            const ref = String(it.REFERENCIA);
+            let g = mapa[ref];
+            if (!g) {
+                g = mapa[ref] = { REFERENCIA: ref, DESCRIPCION: it.DESCRIPCION || '', CUBETAS: 0, SUELTAS: 0, UNIDADES: 0, PESO_KG: 0, FUENTE: 'tabla' };
+            }
+            g.CUBETAS += Number(it.CUBETAS) || 0;
+            g.SUELTAS += Number(it.UNIDADES) || 0;
+            g.UNIDADES += Number(it.FISICO) || 0;
+            g.PESO_KG += Number(it.PESO_KG) || 0;
+            if (it.PESO_FUENTE === 'sin_peso') g.FUENTE = 'sin_peso';
+            else if (it.PESO_FUENTE === 'descripcion' && g.FUENTE === 'tabla') g.FUENTE = 'descripcion';
+        });
+        return Object.keys(mapa).sort(compararSku).map(ref => {
+            const g = mapa[ref];
+            g.EMB = g.CUBETAS > 0 ? Math.round(((g.UNIDADES - g.SUELTAS) / g.CUBETAS) * 1000) / 1000 : 0;
+            const info = infoPeso(ref);
+            g.GRAMAJE = (g.UNIDADES > 0 && g.PESO_KG > 0) ? Math.round(g.PESO_KG * 1000 / g.UNIDADES * 100) / 100 : (info ? info.gramaje : 0);
+            return g;
+        });
+    }
+
+    function totalesViaje(v) {
+        const g = agruparItemsPorSku(v.items);
+        return {
+            skus: g.length,
+            cubetas: g.reduce((a, s) => a + s.CUBETAS, 0),
+            sueltas: g.reduce((a, s) => a + s.SUELTAS, 0),
+            unidades: g.reduce((a, s) => a + s.UNIDADES, 0),
+            kg: g.reduce((a, s) => a + s.PESO_KG, 0)
+        };
+    }
+
+    function fmtNum(n, dec) {
+        const x = Number(n) || 0;
+        return x.toLocaleString('en-US', { minimumFractionDigits: dec || 0, maximumFractionDigits: dec === undefined ? 2 : dec });
+    }
+
+    function htmlDetalleViaje(v) {
+        const g = agruparItemsPorSku(v.items);
+        const t = totalesViaje(v);
+        let h = '<table style="width:100%; font-size:0.95em; background:#f6f8fc;"><thead><tr><th>SKU</th><th style="text-align:left;">Descripción</th><th>Unidades</th><th>Kg</th></tr></thead><tbody>';
+        g.forEach(s => {
+            h += '<tr><td>' + escHtml(s.REFERENCIA) + (s.FUENTE === 'sin_peso' ? ' ⚠️' : '') + '</td><td style="text-align:left;">' + escHtml(s.DESCRIPCION) + '</td><td>' +
+                fmtNum(s.UNIDADES) + '</td><td>' + fmtNum(s.PESO_KG, 1) + '</td></tr>';
+        });
+        h += '</tbody><tfoot><tr style="font-weight:800; background:#ffe9a8;"><td colspan="2" style="text-align:left;">TOTAL unidades recibidas · peso total</td><td>' +
+            fmtNum(t.unidades) + '</td><td>' + fmtNum(t.kg, 1) + '</td></tr></tfoot></table>' +
+            '<div style="margin-top:4px; color:#555;">' + t.skus + ' SKU · ' + fmtNum(t.kg / 1000, 3) + ' ton</div>';
+        return h;
+    }
+
+    window.togglePesoDetalle = function (celda) {
+        const fila = celda && celda.parentNode;
+        const det = fila && fila.nextElementSibling;
+        if (!det || det.className !== 'pesoDet') return;
+        const abre = det.style.display === 'none';
+        det.style.display = abre ? 'table-row' : 'none';
+        const flecha = celda.querySelector('.pesoFlecha');
+        if (flecha) flecha.textContent = abre ? '▾ ' : '▸ ';
+    };
+
+    function nuevoViaje(remolque, fecha, numero, bloque) {
+        return {
+            CENTRO: window.centroActual,
+            REMOLQUE: remolque,
+            FECHA: fecha,
+            VIAJE_NUM: numero,
+            FECHA_REGISTRO: new Date().toISOString(),
+            items: bloque.items,
+            PESO_TOTAL_KG: bloque.kg
+        };
+    }
+
+    // Cada remolque de la lista de Recibo es UN viaje. Nunca repite un viaje
+    // que ya está registrado igual; si cambió, pregunta qué hacer.
+    function registrarViajeActual(silencioso) {
+        const aviso = document.getElementById('pesoAviso');
+        if (aviso) aviso.textContent = '';
+        if (!window.centroActual) { alert('Primero ingresa la clave de tu centro.'); return false; }
+
+        const fecha = fechaHoyStr();
+        const recibos = records.filter(r => r.MODO === 'recibo' && (r.CENTRO || window.centroActual) === window.centroActual);
+        if (recibos.length === 0) return true;
+
+        const grupos = {};
+        const orden = [];
+        recibos.forEach(r => {
+            const k = String(r.REMOLQUE || '').toUpperCase().trim();
+            if (!grupos[k]) { grupos[k] = []; orden.push(k); }
+            grupos[k].push(r);
+        });
+
+        const nuevos = [], actualizados = [], yaEstaban = [], sinPesoTodos = [], estimadosTodos = [];
+
+        orden.forEach(rem => {
+            const b = construirItemsViaje(grupos[rem]);
+            b.sinPeso.forEach(s => { if (sinPesoTodos.indexOf(s) < 0) sinPesoTodos.push(s); });
+            b.estimados.forEach(s => { if (estimadosTodos.indexOf(s) < 0) estimadosTodos.push(s); });
+            const firma = firmaItems(b.items);
+            const etiqueta = rem || '(sin dato)';
+            const previos = viajesDelCentro().filter(v => v.REMOLQUE === rem && v.FECHA === fecha);
+
+            if (previos.length) {
+                if (previos.some(v => firmaItems(v.items) === firma)) { yaEstaban.push(etiqueta); return; }
+
+                const ultimo = previos[previos.length - 1];
+                const actualizar = confirm(
+                    'El remolque ' + etiqueta + ' ya fue registrado hoy (' + ultimo.PESO_TOTAL_KG.toFixed(1) + ' kg) y ahora tiene datos distintos (' + b.kg.toFixed(1) + ' kg).\n\n' +
+                    'Aceptar = ACTUALIZAR ese viaje con los datos actuales.\nCancelar = ver otra opción.'
+                );
+                if (actualizar) {
+                    ultimo.items = b.items;
+                    ultimo.PESO_TOTAL_KG = b.kg;
+                    ultimo.SINCRONIZADO = false;
+                    ultimo.CORREO_ENVIADO = false;
+                    ultimo.ESTADO_DRIVE = '';
+                    ultimo.ACTUALIZADO = true;
+                    ultimo.FECHA_REGISTRO = new Date().toISOString();
+                    actualizados.push(etiqueta);
+                    return;
+                }
+                const adicional = confirm(
+                    '¿Registrarlo como un viaje ADICIONAL del mismo remolque hoy?\n\n' +
+                    'Aceptar = Sí, es otro viaje.\nCancelar = No registrar nada para este remolque.'
+                );
+                if (!adicional) return;
+                historialViajes.push(nuevoViaje(rem, fecha, previos.length + 1, b));
+                nuevos.push(etiqueta + ' (viaje ' + (previos.length + 1) + ')');
+                return;
+            }
+
+            historialViajes.push(nuevoViaje(rem, fecha, 1, b));
+            nuevos.push(etiqueta);
+        });
+
+        guardarHistorialViajes();
+        renderHistorialPeso();
+
+        const partes = [];
+        if (nuevos.length) partes.push('✅ Registrados: ' + nuevos.join(', '));
+        if (actualizados.length) partes.push('🔄 Actualizados: ' + actualizados.join(', '));
+        if (yaEstaban.length) partes.push('ℹ️ Ya estaban registrados (no se repiten): ' + yaEstaban.join(', '));
+        if (estimadosTodos.length) partes.push('ℹ️ Peso tomado de la descripción del producto: ' + estimadosTodos.join(', '));
+        if (sinPesoTodos.length) partes.push('⚠️ SKU sin peso (ni en la tabla ni en la descripción, cuentan 0 kg): ' + sinPesoTodos.join(', '));
+        if (aviso) aviso.textContent = partes.join('  ·  ');
+
+        if (!silencioso && !nuevos.length && !actualizados.length && yaEstaban.length) {
+            alert('Estos remolques ya fueron registrados hoy y no tienen cambios, por eso no se repiten:\n\n' + yaEstaban.join(', '));
+        }
+        return true;
+    }
+
+    function eliminarViajeHistorial(idx) {
+        if (!confirm('¿Eliminar este viaje del historial de peso del celular?\n\nNo se borra de Google Drive. Esta acción no se puede deshacer.')) return;
+        historialViajes.splice(idx, 1);
+        guardarHistorialViajes();
+        renderHistorialPeso();
+    }
+
+    function borrarHistorialPeso() {
+        const lista = viajesDelCentro();
+        if (lista.length === 0) return alert('No hay historial de peso para borrar en este centro.');
+        if (!confirm('¿Seguro que desea BORRAR todo el historial de peso de ' + etiquetaCentro() + ' (' + lista.length + ' viajes)?\n\nNo borra lo que ya está en Google Drive. Esta acción no se puede deshacer.')) return;
+        if (!confirm('Confirmación final: se eliminará el histórico de peso de este celular para este centro. ¿Continuar?')) return;
+        window.historialViajes = historialViajes.filter(v => (v.CENTRO || window.centroActual) !== window.centroActual);
+        guardarHistorialViajes();
+        renderHistorialPeso();
+        alert('Historial de peso eliminado.');
+    }
+
+    function pintarEnlaceLibro() {
+        const a = document.getElementById('driveLibroLink');
+        if (!a) return;
+        let u = '';
+        try { u = localStorage.getItem('inv_drive_libro_' + window.centroActual) || ''; } catch (e) {}
+        if (u.indexOf('https://docs.google.com/') === 0) { a.href = u; a.style.display = 'inline-block'; }
+        else { a.style.display = 'none'; }
+    }
+
+    function renderHistorialPeso() {
+        const cont = document.getElementById('pesoResumen');
+        const tbody = document.getElementById('pesoHistorialBody');
+        if (!cont || !tbody) return;
+        const lista = viajesDelCentro();
+        const totalKg = lista.reduce((a, v) => a + v.PESO_TOTAL_KG, 0);
+        const totalUnid = lista.reduce((a, v) => a + totalesViaje(v).unidades, 0);
+        const sinConfirmar = lista.filter(v => !v.SINCRONIZADO && !v.CORREO_ENVIADO).length;
+        cont.textContent = lista.length + ' viaje(s) de ' + etiquetaCentro() + ' · ' + fmtNum(totalUnid) + ' unidades recibidas · ' + (totalKg / 1000).toFixed(2) + ' ton acumuladas' +
+            (sinConfirmar > 0 ? ' · ' + sinConfirmar + ' por enviar' : '');
+        tbody.innerHTML = '';
+        lista.slice().reverse().forEach(v => {
+            const idxReal = historialViajes.indexOf(v);
+            const icono = v.SINCRONIZADO ? '✅' : (v.CORREO_ENVIADO ? '📧' : (v.ESTADO_DRIVE === 'sin_confirmar' ? '📤' : '⏳'));
+            const titulo = v.SINCRONIZADO ? 'Guardado en Google Drive' : (v.CORREO_ENVIADO ? 'Enviado por correo: se guarda en Drive en unos minutos' : (v.ESTADO_DRIVE === 'sin_confirmar' ? 'Enviado, sin confirmación' : 'Pendiente de enviar'));
+            const num = (v.VIAJE_NUM && v.VIAJE_NUM > 1) ? ' #' + v.VIAJE_NUM : '';
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td>' + escHtml(v.FECHA) + '</td><td onclick="togglePesoDetalle(this)" style="cursor:pointer; font-weight:700;" title="Toca para ver el peso por SKU"><span class="pesoFlecha">▸ </span>' + escHtml(v.REMOLQUE || '(sin dato)') + num + '</td>' +
+                '<td>' + v.PESO_TOTAL_KG.toFixed(1) + '</td>' +
+                '<td title="' + titulo + '">' + icono + '</td>' +
+                '<td><button onclick="eliminarViajeHistorial(' + idxReal + ')" style="background:#e74c3c;color:white;border:none;border-radius:4px;padding:5px 8px;font-size:12px;cursor:pointer;">❌</button></td>';
+            tbody.appendChild(tr);
+            const trDet = document.createElement('tr');
+            trDet.className = 'pesoDet';
+            trDet.style.display = 'none';
+            trDet.innerHTML = '<td colspan="5" style="padding:6px 4px;">' + htmlDetalleViaje(v) + '</td>';
+            tbody.appendChild(trDet);
+        });
+        pintarEnlaceLibro();
+    }
+
+    // ============================================================
+    // ENVÍO POR CORREO — la ruta que no depende de permisos de TI.
+    // La app abre el correo del celular YA ESCRITO (destinatario, asunto y
+    // datos del viaje); el operario solo toca "Enviar". Un script en el
+    // buzón de destino lo pasa a la hoja del centro. Sin señal, el correo
+    // sale cuando vuelve la señal.
+    // ============================================================
+    const LIMITE_URL_CORREO = 4000;
+    window.loteCorreoPendiente = null;
+
+    function obtenerCorreoDestino() {
+        let c = '';
+        try { c = localStorage.getItem('inv_correo_destino') || ''; } catch (e) {}
+        return c.trim();
+    }
+
+    function guardarCorreoDestino() {
+        const input = document.getElementById('correoDestino');
+        const c = (input.value || '').trim();
+        if (!/^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/.test(c)) return alert('Escribe un correo válido, por ejemplo nombre@alpina.com.');
+        try { localStorage.setItem('inv_correo_destino', c); } catch (e) {}
+        document.getElementById('correoEstado').textContent = 'Correo guardado. Ya puedes enviar los pesos.';
+    }
+
+    function limpiarCampoCorreo(s) {
+        return String(s == null ? '' : s).replace(/[|;\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function bloqueViajeCorreo(v) {
+        const cod = v.CENTRO || window.centroActual;
+        const lineas = ['#VIAJE ' + [cod, v.FECHA, limpiarCampoCorreo(v.REMOLQUE), v.VIAJE_NUM || 1, v.ACTUALIZADO ? 1 : 0].join('|')];
+        v.items.forEach(it => {
+            lineas.push([
+                limpiarCampoCorreo(it.REFERENCIA).replace(/\s/g, ''),
+                it.CUBETAS || 0, it.UNIDADES || 0, it.FISICO || 0,
+                Number((it.PESO_KG || 0).toFixed(3))
+            ].join(';'));
+        });
+        lineas.push('#FIN');
+        return lineas.join('\n');
+    }
+
+    function armarCorreoPesos(viajes) {
+        const centros = [...new Set(viajes.map(v => v.CENTRO || window.centroActual))];
+        const nombres = centros.map(c => (CENTROS[c] ? CENTROS[c].archivo : c)).join(' + ');
+        const kg = viajes.reduce((a, v) => a + (v.PESO_TOTAL_KG || 0), 0);
+        const asunto = 'DONMAIZPESO ' + nombres + ' - ' + viajes.length + ' viaje(s) - ' + fechaHoyStr();
+        const cuerpo = ['#DONMAIZPESO v1']
+            .concat(viajes.map(bloqueViajeCorreo))
+            .concat(['', 'Resumen: ' + viajes.length + ' viaje(s), ' + kg.toFixed(1) + ' kg.',
+                     'Correo generado por la app CONTROL INV DON MAIZ ' + APP_VERSION + '. No lo modifiques: un script lo lee automáticamente.'])
+            .join('\n');
+        return { asunto: asunto, cuerpo: cuerpo };
+    }
+
+    function urlCorreo(destino, viajes) {
+        const m = armarCorreoPesos(viajes);
+        return 'mailto:' + destino + '?subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(m.cuerpo);
+    }
+
+    // Reparte los viajes en correos que no se pasen del tamaño que aguantan los celulares.
+    function lotesCorreo(pendientes, destino) {
+        const lotes = [];
+        let actual = [];
+        pendientes.forEach(v => {
+            const prueba = actual.concat([v]);
+            if (actual.length && urlCorreo(destino, prueba).length > LIMITE_URL_CORREO) { lotes.push(actual); actual = [v]; }
+            else actual = prueba;
+        });
+        if (actual.length) lotes.push(actual);
+        return lotes;
+    }
+
+    function abrirEnlaceCorreo(url) {
+        window.location.href = url;
+    }
+
+    function enviarPesosPorCorreo() {
+        const est = document.getElementById('correoEstado');
+        const destino = obtenerCorreoDestino();
+        if (!destino) { est.textContent = 'Primero escribe y guarda el correo que recibe los pesos.'; return; }
+        if (registrarViajeActual(true) === false) return;   // registra lo que haya en la lista de Recibo
+
+        const pendientes = historialViajes.filter(v => !v.SINCRONIZADO && !v.CORREO_ENVIADO);
+        if (pendientes.length === 0) { est.textContent = 'No hay viajes pendientes de enviar.'; return; }
+
+        const lotes = lotesCorreo(pendientes, destino);
+        window.loteCorreoPendiente = lotes[0];
+        const quedan = pendientes.length - lotes[0].length;
+        document.getElementById('correoConfirmarTexto').textContent =
+            'Se abrió tu correo con ' + lotes[0].length + ' viaje(s). Envíalo y regresa aquí; luego toca "Ya lo envié".' +
+            (quedan > 0 ? ' Quedan ' + quedan + ' viaje(s) para un segundo correo.' : '');
+        document.getElementById('correoConfirmar').style.display = 'block';
+        est.textContent = '';
+        abrirEnlaceCorreo(urlCorreo(destino, lotes[0]));
+    }
+
+    function confirmarCorreoEnviado(si) {
+        const est = document.getElementById('correoEstado');
+        const lote = window.loteCorreoPendiente || [];
+        document.getElementById('correoConfirmar').style.display = 'none';
+        window.loteCorreoPendiente = null;
+        if (!si) { est.textContent = 'Los viajes siguen pendientes (⏳). Puedes volver a intentarlo.'; return; }
+        lote.forEach(v => { v.CORREO_ENVIADO = true; v.CORREO_FECHA = new Date().toISOString(); });
+        guardarHistorialViajes();
+        renderHistorialPeso();
+        const quedan = historialViajes.filter(v => !v.SINCRONIZADO && !v.CORREO_ENVIADO).length;
+        est.textContent = '📧 ' + lote.length + ' viaje(s) enviado(s). En unos minutos aparecen en Google Drive.' +
+            (quedan > 0 ? ' Quedan ' + quedan + ' por enviar: toca el botón otra vez.' : '');
+    }
+
+    // ============================================================
+    // SINCRONIZACIÓN CON GOOGLE DRIVE (vía Apps Script Web App).
+    // Necesita internet solo en el momento de sincronizar; el resto de
+    // la app sigue 100% sin conexión. El envío es "idempotente": se puede
+    // repetir sin duplicar, porque el script rechaza lo que ya existe.
+    // ============================================================
+    function limitarTiempoDrive(promesa, ms, mensaje) {
+        return Promise.race([
+            promesa,
+            new Promise((_, reject) => setTimeout(() => reject(new Error(mensaje)), ms))
+        ]);
+    }
+
+    function obtenerDriveUrl() {
+        let u = '';
+        try { u = localStorage.getItem('inv_drive_url') || ''; } catch (e) {}
+        return u.trim();
+    }
+
+    function guardarDriveUrl() {
+        const input = document.getElementById('driveUrl');
+        const url = (input.value || '').trim();
+        if (!url) return alert('Pega primero el link que termina en /exec.');
+        if (!url.includes('script.google.com')) {
+            if (!confirm('Ese link no parece ser de Google Apps Script (script.google.com).\n¿Guardarlo de todas formas?')) return;
+        }
+        localStorage.setItem('inv_drive_url', url);
+        document.getElementById('driveEstado').textContent = 'Link guardado. Toca "Probar conexión" para verificarlo.';
+    }
+
+    async function probarConexionDrive() {
+        const estado = document.getElementById('driveEstado');
+        const url = obtenerDriveUrl();
+        if (!url) { estado.textContent = 'Primero pega y guarda el link de Google Drive.'; return; }
+        estado.textContent = 'Probando conexión...';
+        try {
+            const r = await limitarTiempoDrive(fetch(url), 15000, 'Tiempo de espera agotado.');
+            const d = await r.json();
+            if (d && d.ok) { estado.textContent = '✅ Conexión correcta con Google (script v' + (d.version || '?') + ').'; return; }
+            estado.textContent = 'El link respondió, pero no es el script de CONTROL PESOS. Revisa que pegaste el link correcto.';
+        } catch (err) {
+            estado.textContent = 'No se pudo confirmar la conexión. Puede ser falta de señal, un link incorrecto, o que la implementación no esté en "Quién tiene acceso: Cualquier usuario".';
+        }
+    }
+
+    // Envía UN viaje. Devuelve: confirmado | sin_confirmar | error | sin_red
+    async function enviarViajeADrive(url, v) {
+        const cod = v.CENTRO || window.centroActual;
+        const payload = JSON.stringify({
+            centro: cod,
+            centroNombre: CENTROS[cod] ? CENTROS[cod].nombre : '',
+            remolque: v.REMOLQUE,
+            fecha: v.FECHA,
+            viaje: v.VIAJE_NUM || 1,
+            reemplazar: !!v.ACTUALIZADO,
+            items: v.items.map(it => ({
+                referencia: it.REFERENCIA,
+                descripcion: it.DESCRIPCION,
+                cubetas: it.CUBETAS,
+                unidades: it.UNIDADES,
+                fisico: it.FISICO,
+                pesoKg: Number((it.PESO_KG || 0).toFixed(3))
+            }))
+        });
+        const cabecera = { 'Content-Type': 'text/plain;charset=utf-8' };
+
+        // 1) Intento normal: si Google deja leer la respuesta, hay confirmación real.
+        try {
+            const resp = await limitarTiempoDrive(fetch(url, { method: 'POST', headers: cabecera, body: payload }), 40000, 'Tiempo de espera agotado.');
+            let data = null;
+            try { data = await resp.json(); } catch (e) { data = null; }
+            if (data && data.ok) return { estado: 'confirmado', duplicado: !!data.duplicado, libroUrl: data.libroUrl || '' };
+            if (data && data.error) return { estado: 'error', mensaje: String(data.error) };
+            return { estado: 'sin_confirmar' };
+        } catch (err) {
+            // Puede ser que el navegador no deje leer la respuesta, o que no haya señal.
+        }
+
+        // 2) Reintento sin leer la respuesta (el script no duplica aunque llegue dos veces).
+        try {
+            await limitarTiempoDrive(fetch(url, { method: 'POST', mode: 'no-cors', headers: cabecera, body: payload }), 40000, 'Tiempo de espera agotado.');
+            return { estado: 'sin_confirmar' };
+        } catch (err) {
+            return { estado: 'sin_red' };
+        }
+    }
+
+    async function sincronizarConDrive() {
+        const estado = document.getElementById('driveEstado');
+        const url = obtenerDriveUrl();
+        if (!url) { estado.textContent = 'Primero pega y guarda el link de Google Drive.'; return; }
+
+        const pendientes = historialViajes.filter(v => !v.SINCRONIZADO);
+        if (pendientes.length === 0) { estado.textContent = 'No hay viajes pendientes por sincronizar.'; return; }
+
+        let conf = 0, dup = 0, sinConf = 0, rechazados = 0, sinRed = false, msgError = '';
+        for (let i = 0; i < pendientes.length; i++) {
+            const v = pendientes[i];
+            estado.textContent = 'Enviando viaje ' + (i + 1) + ' de ' + pendientes.length + '...';
+            if (!v.CENTRO) v.CENTRO = window.centroActual;
+            const r = await enviarViajeADrive(url, v);
+
+            if (r.estado === 'sin_red') { sinRed = true; break; }
+            if (r.estado === 'confirmado') {
+                v.SINCRONIZADO = true;
+                v.ESTADO_DRIVE = 'confirmado';
+                v.SINCRONIZADO_FECHA = new Date().toISOString();
+                v.ACTUALIZADO = false;
+                v.ERROR_DRIVE = '';
+                if (r.duplicado) dup++; else conf++;
+                if (r.libroUrl && r.libroUrl.indexOf('https://docs.google.com/') === 0) {
+                    try { localStorage.setItem('inv_drive_libro_' + v.CENTRO, r.libroUrl); } catch (e) {}
+                }
+            } else if (r.estado === 'sin_confirmar') {
+                v.ESTADO_DRIVE = 'sin_confirmar';
+                sinConf++;
+            } else {
+                v.ERROR_DRIVE = r.mensaje || 'Error';
+                rechazados++;
+                msgError = r.mensaje || 'Error';
+            }
+        }
+        guardarHistorialViajes();
+        renderHistorialPeso();
+
+        const partes = [];
+        if (conf) partes.push('✅ ' + conf + ' viaje(s) guardado(s) en Google Drive.');
+        if (dup) partes.push('ℹ️ ' + dup + ' ya estaba(n) en Drive (no se repitieron).');
+        if (sinConf) partes.push('📤 ' + sinConf + ' enviado(s) sin confirmación. Revisa la hoja; si no aparecen, verifica que la implementación esté en "Cualquier usuario".');
+        if (rechazados) partes.push('⚠️ ' + rechazados + ' rechazado(s) por el script: ' + msgError);
+        if (sinRed) partes.push('Sin señal: los viajes siguen guardados en el celular, nada se perdió. Reintenta cuando tengas conexión.');
+        estado.textContent = partes.join('\n');
+        estado.style.whiteSpace = 'pre-line';
+    }
+
+    const MESES_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+    function parseFechaViaje(str) {
+        const p = String(str).split('/');
+        return new Date(parseInt(p[2], 10), parseInt(p[1], 10) - 1, parseInt(p[0], 10));
+    }
+
+    function numeroSemanaISO(d) {
+        const fecha = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+        const dia = fecha.getUTCDay() || 7;
+        fecha.setUTCDate(fecha.getUTCDate() + 4 - dia);
+        const inicioAno = new Date(Date.UTC(fecha.getUTCFullYear(), 0, 1));
+        return Math.ceil((((fecha - inicioAno) / 86400000) + 1) / 7);
+    }
+
+    // Año al que pertenece la semana ISO (distinto del año calendario en los primeros/últimos días del año).
+    function anioSemanaISO(d) {
+        const f = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+        const dia = f.getUTCDay() || 7;
+        f.setUTCDate(f.getUTCDate() + 4 - dia);
+        return f.getUTCFullYear();
+    }
+
+    async function construirLibroPesos() {
+        const wb = new ExcelJS.Workbook();
+        const NAVY = 'FF0A3D91', YELLOW = 'FFFFC72C', WHITE = 'FFFFFFFF', DARKTXT = 'FF154360';
+        const thinBorder = { top:{style:'thin',color:{argb:'FFD9E0EC'}}, left:{style:'thin',color:{argb:'FFD9E0EC'}}, bottom:{style:'thin',color:{argb:'FFD9E0EC'}}, right:{style:'thin',color:{argb:'FFD9E0EC'}} };
+
+        function hojaConEncabezado(nombre, titulo, cols) {
+            const ws = wb.addWorksheet(nombre);
+            const nCols = cols.length;
+            ws.columns = cols.map(() => ({ width: 20 }));
+            ws.mergeCells(1, 1, 1, nCols);
+            const t = ws.getCell(1, 1);
+            t.value = titulo + tituloCentro();
+            t.font = { name: 'Calibri', size: 14, bold: true, color: { argb: NAVY } };
+            t.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
+            ws.getRow(1).height = 32;
+            const alpinaId = wb.addImage({ base64: 'data:image/png;base64,' + LOGO_ALPINA, extension: 'png' });
+            const aH = 28, aW = Math.round(LOGO_DIM.aw * aH / LOGO_DIM.ah);
+            ws.addImage(alpinaId, { tl: { col: 0.15, row: 0.1 }, ext: { width: aW, height: aH } });
+            const hr = ws.getRow(2);
+            cols.forEach((c, i) => {
+                const cell = hr.getCell(i + 1);
+                cell.value = c;
+                cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: WHITE } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+                cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            });
+            hr.height = 26;
+            return ws;
+        }
+
+        function filaDatos(ws, vals) {
+            const row = ws.addRow(vals);
+            row.eachCell(c => { c.border = thinBorder; c.font = { name: 'Calibri', size: 10.5 }; });
+            return row;
+        }
+
+        function filaTotal(ws, vals) {
+            const row = ws.addRow(vals);
+            row.eachCell(c => {
+                c.border = thinBorder;
+                c.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: DARKTXT } };
+                c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
+            });
+            return row;
+        }
+
+        const viajesOrdenados = viajesDelCentro().sort((a, b) => parseFechaViaje(a.FECHA) - parseFechaViaje(b.FECHA));
+
+        const FMT_UND = '#,##0.##', FMT_KG = '#,##0.000';
+        const redondear = (n, d) => Number((Number(n) || 0).toFixed(d));
+
+        // Fila de totales (amarilla) que pinta TODAS las columnas, aunque estén vacías.
+        function filaTotalCompleta(ws, vals) {
+            const row = ws.addRow(vals);
+            for (let c = 1; c <= vals.length; c++) {
+                const cell = row.getCell(c);
+                cell.border = thinBorder;
+                cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: DARKTXT } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
+            }
+            return row;
+        }
+
+        // --- Hoja: Detalle por SKU (peso por SKU y, al final de cada remolque, el total de unidades recibidas) ---
+        {
+            const cols = ['Fecha', 'Remolque', 'Viaje #', 'SKU', 'Descripción', 'Cubetas', 'Und. sueltas', 'Und. por cubeta', 'Total unidades', 'Gramos por und.', 'Peso (Kg)', 'Peso (Ton)'];
+            const ws = hojaConEncabezado('Detalle por SKU', 'Peso por SKU y Total por Remolque', cols);
+            [12, 20, 9, 12, 46, 10, 12, 13, 14, 14, 14, 13].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+            ws.views = [{ state: 'frozen', ySplit: 2 }];
+            const conFormato = row => {
+                [6, 7, 8, 9, 10].forEach(c => { row.getCell(c).numFmt = FMT_UND; });
+                row.getCell(11).numFmt = FMT_KG; row.getCell(12).numFmt = FMT_KG;
+            };
+            let gCub = 0, gSue = 0, gUni = 0, gKg = 0;
+            viajesOrdenados.forEach(v => {
+                const grupos = agruparItemsPorSku(v.items);
+                if (!grupos.length) return;
+                const ini = ws.rowCount + 1;
+                let sCub = 0, sSue = 0, sUni = 0, sKg = 0;
+                grupos.forEach(s => {
+                    const kg = redondear(s.PESO_KG, 3);
+                    const row = filaDatos(ws, [v.FECHA, v.REMOLQUE || '(sin dato)', v.VIAJE_NUM || 1, s.REFERENCIA, s.DESCRIPCION, s.CUBETAS, s.SUELTAS, s.EMB, s.UNIDADES, s.GRAMAJE, kg, null]);
+                    row.getCell(12).value = { formula: 'K' + row.number + '/1000', result: kg / 1000 };
+                    conFormato(row);
+                    sCub += s.CUBETAS; sSue += s.SUELTAS; sUni += s.UNIDADES; sKg += kg;
+                });
+                const fin = ws.rowCount;
+                const etiqueta = 'TOTAL REMOLQUE ' + (v.REMOLQUE || '(sin dato)') + (v.VIAJE_NUM > 1 ? ' #' + v.VIAJE_NUM : '');
+                const tot = filaTotalCompleta(ws, [
+                    '', etiqueta, '', '', 'Total unidades recibidas y peso →',
+                    { formula: 'SUM(F' + ini + ':F' + fin + ')', result: sCub },
+                    { formula: 'SUM(G' + ini + ':G' + fin + ')', result: sSue },
+                    '',
+                    { formula: 'SUM(I' + ini + ':I' + fin + ')', result: sUni },
+                    '',
+                    { formula: 'SUM(K' + ini + ':K' + fin + ')', result: redondear(sKg, 3) },
+                    { formula: 'SUM(L' + ini + ':L' + fin + ')', result: sKg / 1000 }
+                ]);
+                conFormato(tot);
+                ws.addRow([]);
+                gCub += sCub; gSue += sSue; gUni += sUni; gKg += sKg;
+            });
+            if (ws.rowCount > 2) {
+                const ult = ws.rowCount;
+                const suma = col => ({ formula: 'SUMIF($B$3:$B$' + ult + ',"TOTAL REMOLQUE*",' + col + '$3:' + col + '$' + ult + ')' });
+                const tg = filaTotalCompleta(ws, [
+                    '', 'TOTAL GENERAL', '', '', 'Total unidades recibidas y peso →',
+                    Object.assign(suma('F'), { result: gCub }),
+                    Object.assign(suma('G'), { result: gSue }),
+                    '',
+                    Object.assign(suma('I'), { result: gUni }),
+                    '',
+                    Object.assign(suma('K'), { result: redondear(gKg, 3) }),
+                    Object.assign(suma('L'), { result: gKg / 1000 })
+                ]);
+                conFormato(tg);
+            }
+        }
+
+        // --- Hoja: Consolidado SKU (todos los viajes del reporte, un renglón por SKU) ---
+        {
+            const ws = hojaConEncabezado('Consolidado SKU', 'Total por SKU (todos los viajes de este reporte)', ['SKU', 'Descripción', '# Viajes', 'Total unidades', 'Gramos por und.', 'Peso (Kg)', 'Peso (Ton)']);
+            [12, 46, 11, 15, 15, 14, 13].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+            ws.views = [{ state: 'frozen', ySplit: 2 }];
+            const acc = {};
+            viajesOrdenados.forEach(v => agruparItemsPorSku(v.items).forEach(s => {
+                const a = acc[s.REFERENCIA] || (acc[s.REFERENCIA] = { desc: s.DESCRIPCION, n: 0, u: 0, kg: 0 });
+                a.n++; a.u += s.UNIDADES; a.kg += redondear(s.PESO_KG, 3);
+            }));
+            const refs = Object.keys(acc).sort(compararSku);
+            const ini = 3;
+            let tU = 0, tKg = 0;
+            refs.forEach(ref => {
+                const a = acc[ref];
+                const gr = (a.u > 0 && a.kg > 0) ? redondear(a.kg * 1000 / a.u, 2) : 0;
+                const row = filaDatos(ws, [ref, a.desc, a.n, a.u, gr, redondear(a.kg, 3), null]);
+                row.getCell(7).value = { formula: 'F' + row.number + '/1000', result: redondear(a.kg, 3) / 1000 };
+                row.getCell(4).numFmt = FMT_UND; row.getCell(5).numFmt = FMT_UND;
+                row.getCell(6).numFmt = FMT_KG; row.getCell(7).numFmt = FMT_KG;
+                tU += a.u; tKg += redondear(a.kg, 3);
+            });
+            if (refs.length) {
+                const fin = ws.rowCount;
+                const tot = filaTotalCompleta(ws, [
+                    '', 'TOTAL', '', { formula: 'SUM(D' + ini + ':D' + fin + ')', result: tU }, '',
+                    { formula: 'SUM(F' + ini + ':F' + fin + ')', result: redondear(tKg, 3) },
+                    { formula: 'SUM(G' + ini + ':G' + fin + ')', result: tKg / 1000 }
+                ]);
+                tot.getCell(4).numFmt = FMT_UND; tot.getCell(6).numFmt = FMT_KG; tot.getCell(7).numFmt = FMT_KG;
+            }
+        }
+
+        // --- Hoja 1: Historial ---
+        {
+            const ws = hojaConEncabezado('Historial', 'Historial de Viajes — Peso por Remolque', ['Fecha', 'Remolque', '# SKU', 'Total Unidades', 'Peso (Kg)', 'Peso (Ton)']);
+            let totalKg = 0;
+            viajesOrdenados.forEach(v => {
+                const totalUnid = v.items.reduce((a, it) => a + (it.FISICO || 0), 0);
+                const skusDistintos = new Set(v.items.map(it => String(it.REFERENCIA))).size;
+                filaDatos(ws, [v.FECHA, v.REMOLQUE || '(sin dato)', skusDistintos, totalUnid, Number(v.PESO_TOTAL_KG.toFixed(2)), Number((v.PESO_TOTAL_KG / 1000).toFixed(3))]);
+                totalKg += v.PESO_TOTAL_KG;
+            });
+            if (viajesOrdenados.length) {
+                filaTotal(ws, ['', '', '', 'TOTAL -->', Number(totalKg.toFixed(2)), Number((totalKg / 1000).toFixed(3))]);
+            }
+        }
+
+        // --- Hoja 2: Diario ---
+        {
+            const ws = hojaConEncabezado('Diario', 'Consolidado Diario', ['Fecha', '# Viajes', 'Total Kg', 'Total Ton']);
+            const grupos = {};
+            const orden = [];
+            viajesOrdenados.forEach(v => {
+                if (!grupos[v.FECHA]) { grupos[v.FECHA] = { n: 0, kg: 0 }; orden.push(v.FECHA); }
+                grupos[v.FECHA].n++; grupos[v.FECHA].kg += v.PESO_TOTAL_KG;
+            });
+            orden.forEach(f => {
+                const g = grupos[f];
+                filaDatos(ws, [f, g.n, Number(g.kg.toFixed(2)), Number((g.kg / 1000).toFixed(3))]);
+            });
+        }
+
+        // --- Hoja 3: Semanal ---
+        {
+            const ws = hojaConEncabezado('Semanal', 'Consolidado Semanal', ['Semana', '# Viajes', 'Total Kg', 'Total Ton']);
+            const grupos = {};
+            const orden = [];
+            viajesOrdenados.forEach(v => {
+                const d = parseFechaViaje(v.FECHA);
+                const clave = 'Semana ' + numeroSemanaISO(d) + ' - ' + anioSemanaISO(d);
+                if (!grupos[clave]) { grupos[clave] = { n: 0, kg: 0 }; orden.push(clave); }
+                grupos[clave].n++; grupos[clave].kg += v.PESO_TOTAL_KG;
+            });
+            orden.forEach(c => {
+                const g = grupos[c];
+                filaDatos(ws, [c, g.n, Number(g.kg.toFixed(2)), Number((g.kg / 1000).toFixed(3))]);
+            });
+        }
+
+        // --- Hoja 4: Mensual ---
+        {
+            const ws = hojaConEncabezado('Mensual', 'Consolidado Mensual', ['Mes', '# Viajes', 'Total Kg', 'Total Ton']);
+            const grupos = {};
+            const orden = [];
+            viajesOrdenados.forEach(v => {
+                const d = parseFechaViaje(v.FECHA);
+                const clave = MESES_ES[d.getMonth()] + ' ' + d.getFullYear();
+                if (!grupos[clave]) { grupos[clave] = { n: 0, kg: 0 }; orden.push(clave); }
+                grupos[clave].n++; grupos[clave].kg += v.PESO_TOTAL_KG;
+            });
+            orden.forEach(c => {
+                const g = grupos[c];
+                filaDatos(ws, [c, g.n, Number(g.kg.toFixed(2)), Number((g.kg / 1000).toFixed(3))]);
+            });
+        }
+
+        // --- Hoja 5: Comparativo Anual (solo si hay 2+ años de datos) ---
+        const anios = [...new Set(viajesOrdenados.map(v => parseFechaViaje(v.FECHA).getFullYear()))].sort();
+        if (anios.length >= 2) {
+            const ws = hojaConEncabezado('Comparativo Anual', 'Comparativo Anual (Ton por Mes)', ['Mes', ...anios.map(String)]);
+            const porMesAno = {};
+            viajesOrdenados.forEach(v => {
+                const d = parseFechaViaje(v.FECHA);
+                const k = d.getMonth() + '-' + d.getFullYear();
+                porMesAno[k] = (porMesAno[k] || 0) + v.PESO_TOTAL_KG;
+            });
+            for (let m = 0; m < 12; m++) {
+                const vals = [MESES_ES[m]];
+                anios.forEach(a => {
+                    const kg = porMesAno[m + '-' + a] || 0;
+                    vals.push(Number((kg / 1000).toFixed(3)));
+                });
+                filaDatos(ws, vals);
+            }
+        }
+
+        // --- Hoja: DATOS (tabla plana, un renglón por SKU y viaje). Es la que lee el consolidado de Google. No la modifiques. ---
+        {
+            const ws = wb.addWorksheet('DATOS', { properties: { tabColor: { argb: 'FF9AA5B1' } } });
+            const enc = ['CENTRO', 'REGIONAL', 'FECHA', 'REMOLQUE', 'VIAJE', 'REFERENCIA', 'DESCRIPCION', 'CUBETAS', 'UNIDADES_SUELTAS', 'UNIDADES_POR_CUBETA', 'TOTAL_UNIDADES', 'GRAMOS_POR_UNIDAD', 'PESO_KG', 'PESO_TON', 'FUENTE_PESO', 'REGISTRADO'];
+            const hr = ws.addRow(enc);
+            hr.eachCell(cell => {
+                cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: WHITE } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF5B6B7C' } };
+                cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            });
+            [9, 14, 12, 18, 7, 12, 44, 9, 11, 11, 11, 11, 11, 11, 12, 26].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+            ws.views = [{ state: 'frozen', ySplit: 1 }];
+            viajesOrdenados.forEach(v => {
+                const cod = String(v.CENTRO || window.centroActual || '');
+                const reg = CENTROS[cod] ? CENTROS[cod].nombre : '';
+                agruparItemsPorSku(v.items).forEach(s => {
+                    ws.addRow([cod, reg, v.FECHA, v.REMOLQUE || '(sin dato)', v.VIAJE_NUM || 1, s.REFERENCIA, s.DESCRIPCION, s.CUBETAS, s.SUELTAS, s.EMB, s.UNIDADES, s.GRAMAJE, redondear(s.PESO_KG, 3), redondear(s.PESO_KG / 1000, 6), s.FUENTE, v.FECHA_REGISTRO || '']);
+                });
+            });
+        }
+
+        // Marca de agua tenue en la hoja principal, igual que en los demas reportes.
+        if (wb.worksheets[0]) {
+            const ws0 = wb.worksheets[0];
+            const wmId = wb.addImage({ base64: 'data:image/png;base64,' + MARCA_AGUA, extension: 'png' });
+            const totalFilas = Math.max(ws0.rowCount, 6);
+            for (let fila = 3; fila < totalFilas + 4; fila += 12) {
+                ws0.addImage(wmId, { tl: { col: 1.5, row: fila }, ext: { width: 150, height: 206 } });
+            }
+        }
+
+        return wb;
+    }
+
+    async function exportarReportePeso() {
+        try {
+            const continuar = registrarViajeActual();
+            if (!continuar) return;
+            if (viajesDelCentro().length === 0) {
+                alert('Aún no hay viajes registrados para este centro.\n\nGuarda los productos del remolque en Recibo y vuelve a tocar este botón.');
+                return;
+            }
+
+            const wb = await construirLibroPesos();
+            const buffer = await wb.xlsx.writeBuffer();
+            const fileName = nombreArchivoExcel('REPORTE-PESO', '');
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+            if (navigator.share && navigator.canShare) {
+                try {
+                    const file = new File([blob], fileName, { type: blob.type });
+                    if (navigator.canShare({ files: [file] })) {
+                        await navigator.share({ files: [file], title: fileName });
+                        return;
+                    }
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = fileName;
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            alert('Tu navegador no permite compartir archivos directamente. Se descargó el reporte: adjúntalo manualmente en tu correo o en WhatsApp.\n\nArchivo: ' + fileName);
+        } catch (err) {
+            alert('No se pudo generar el reporte de peso.\n\nDetalle: ' + (err && err.message ? err.message : err));
+        }
+    }
+
+    
     let vistaActual = 'resumen';
     
     const savedCatalog = localStorage.getItem('donmaiz_catalog_v7');
@@ -591,6 +1687,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         reciboFields.style.display = "none";
         averiasFields.style.display = "none";
         cortafechaFields.style.display = "none";
+        const pesoSection = document.getElementById('pesoSection');
+        if (pesoSection) pesoSection.style.display = (mode === 'recibo') ? 'block' : 'none';
         if (mode === 'recibo') {
             mainTitle.innerText = "Recibo Traslado Alpina - Don Maíz";
             reciboFields.style.display = "flex";
@@ -621,6 +1719,18 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     // Initialize state
     toggleMode();
+    renderHistorialPeso();
+    (function () {
+        const campo = document.getElementById('driveUrl');
+        if (campo) campo.value = obtenerDriveUrl();
+        const campoCorreo = document.getElementById('correoDestino');
+        if (campoCorreo) campoCorreo.value = obtenerCorreoDestino();
+        const ver = document.getElementById('verApp');
+        if (ver) ver.textContent = ' · ' + APP_VERSION;
+    })();
+    // El bloque de la clave está más abajo en la página: se espera a que cargue completa.
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarCentro);
+    else iniciarCentro();
 
     const search = document.getElementById('search');
     const suggs = document.getElementById('suggestions');
@@ -1036,6 +2146,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             FECHA_DIGITACION: now.toLocaleString('es-CO'),
             TIMESTAMP: now.getTime(),
             MODO: operationMode.value,
+            CENTRO: window.centroActual || '',
             RECIBO: operationMode.value === 'recibo' ? reciboInput.value.trim() : '',
             REMOLQUE: operationMode.value === 'recibo' ? remolqueInput.value.toUpperCase() : '',
             TIPO_AVERIA: operationMode.value === 'averias' ? averiaTipoInput.value : ''
@@ -1230,7 +2341,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             ? 'CORTA FECHA (' + (fcParsed ? fcParsed.dd + '/' + fcParsed.mm + '/' + fcParsed.yyyy : '') + ') - Alpina - Don Maíz'
             : 'Inventario Cíclico Alpina - Don Maíz';
         titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: NAVY } };
-        titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+        titleCell.value = titleCell.value + tituloCentro();
+        titleCell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
         titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: WHITE } };
 
         const alpinaId = wb.addImage({ base64: 'data:image/png;base64,' + LOGO_ALPINA, extension: 'png' });
@@ -1243,9 +2355,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         // --- Fila 2: franja de servicio ---
         ws.mergeCells(2, 1, 2, nCols);
         const svcCell = ws.getCell(2, 1);
-        svcCell.value = 'Inventario y Recibo — Servicio Alpina a Don Maíz';
+        svcCell.value = 'Inventario y Recibo — Servicio Alpina a Don Maíz' + lineaCentroExcel();
         svcCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF5E6B7E' } };
-        svcCell.alignment = { vertical: 'middle', horizontal: 'center' };
+        svcCell.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true };
         svcCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
         ws.getRow(2).height = 14;
 
@@ -1431,19 +2543,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '').trim();
             }
 
-            const fecha = fechaArchivo();
             let fileName;
             if (mode === 'recibo') {
-                const remolqueVal = sanitizarNombre(remolqueInput.value) || 'SINREMOLQUE';
-                fileName = `RECIBO_${remolqueVal}_${fecha}.xlsx`;
+                const remsRec = [...new Set(records.filter(r => r.MODO === 'recibo').map(r => String(r.REMOLQUE || '').toUpperCase().trim()))].filter(Boolean);
+                const detalleRem = remsRec.length > 1 ? (remsRec.length + '-REMOLQUES') : limpiarParaArchivo(remsRec[0] || remolqueInput.value, 'SIN-REMOLQUE');
+                fileName = nombreArchivoExcel('RECIBO', detalleRem);
             } else if (mode === 'averias') {
-                const tipoVal = (averiaTipoInput.value || 'SINTIPO').trim().replace(/\s+/g, '_');
-                fileName = `Averias_${tipoVal}_${fecha}.xlsx`;
+                const tiposAv = [...new Set(records.filter(r => r.MODO === 'averias').map(r => r.TIPO_AVERIA || ''))].filter(Boolean);
+                const detalleTipo = tiposAv.length > 1 ? 'VARIOS-TIPOS' : limpiarParaArchivo(tiposAv[0] || averiaTipoInput.value, 'SIN-TIPO');
+                fileName = nombreArchivoExcel('AVERIAS', detalleTipo);
             } else if (mode === 'cortafecha') {
                 const fc = parseFECHACORTA(FECHACORTA.value);
-                fileName = `CORTA_FECHA_${fc.dd}-${fc.mm}-${fc.yyyy}.xlsx`;
+                fileName = nombreArchivoExcel('CORTA-FECHA', 'CORTE-' + fc.dd + '-' + fc.mm + '-' + fc.yyyy);
             } else {
-                fileName = `INV_CICLICO_${fecha}.xlsx`;
+                fileName = nombreArchivoExcel('INV-CICLICO', '');
             }
 
             const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -1503,6 +2616,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <div id="scanHint" class="scan-hint">Apunta al código de barras EAN-13 del producto</div>
   </div>
 
+
+  <div id="loginGate" class="gate">
+    <div class="gate-card">
+      <h2>CONTROL INV ALPINA - DON MAÍZ</h2>
+      <p>Ingresa la clave de tu centro</p>
+      <div class="gate-input">
+        <input id="gateClave" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Clave del centro" onkeydown="if(event.key==='Enter')gateEntrar()">
+        <button type="button" onclick="gateVerClave()" aria-label="Mostrar clave">👁</button>
+      </div>
+      <div id="gateError" class="gate-error"></div>
+      <button type="button" class="btn btn-save" onclick="gateEntrar()">Ingresar</button>
+      <div class="gate-hint">Cada centro tiene su clave. Queda guardada en este celular.</div>
+    </div>
+  </div>
+
+  <div id="updateToast" class="update-toast">
+    <span>Hay una versión nueva de la app.</span>
+    <button type="button" onclick="location.reload()">Actualizar</button>
+  </div>
+
 <script>
 /* ============================================================================
    SEPARACIÓN POR ALMACÉN
@@ -1522,7 +2655,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const MOTIVOS = ['Faltante físico', 'Daño de bodega', 'Error teórico'];
   const TURNOS = { '1': 6, '2': 14, '3': 22 };
   const ESPERA_MS = 60000, MAX_LOG = 3000, FLASH_MS = 1300;
-  const CACHE_COMPARTIDOS = 'donmaiz-compartidos';
+  const CACHE_COMPARTIDOS = 'donmaiz-compartidos:' + new URL('./', location.href).pathname;   // igual que en sw.js
   const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
   const $ = id => document.getElementById(id);
@@ -2430,16 +3563,85 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   if (texto(K.vista) === '1') irASeparacion();
   recibirCompartido();
 
-  // La versión nueva nunca recarga en medio del trabajo: se aplica al dejar la app en segundo plano.
+  // Al volver a la app se busca versión nueva; la recarga la decide la persona (aviso o «Actualizar app»).
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    let lista = false;
-    const habiaControl = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (habiaControl) lista = true; });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { if (lista) { lista = false; location.reload(); } return; }
-      navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(e => console.warn(e));
+      if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(e => console.warn(e));
     });
   }
+})();
+</script>
+<script>
+/* «Actualizar app»: renueva los archivos de la aplicación. Nunca toca localStorage
+   ni IndexedDB, solo las cachés de esta ruta, y sin señal no cambia nada. */
+(function () {
+  'use strict';
+  const ESPERA_MS = 30000;
+  const boton = document.getElementById('btnActualizarApp');
+  const version = document.getElementById('appVersion').textContent.trim();
+  const msg = t => { document.getElementById('appActualizarMsg').textContent = t; };
+  const base = () => new URL('./', location.href).href;
+  const prefijo = () => 'recinv-alpina-donmaiz:' + new URL(base()).pathname + ':';
+  window.appRecargar = () => location.reload();
+
+  async function descargar(url) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ESPERA_MS);
+    try { return await fetch(url, { cache: 'no-store', signal: ac.signal }); }
+    finally { clearTimeout(t); }
+  }
+  function esperarActivacion(sw) {
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('la versión nueva tardó demasiado')), ESPERA_MS);
+      const revisar = () => {
+        if (sw.state !== 'activated' && sw.state !== 'redundant') return;
+        clearTimeout(t);
+        if (sw.state === 'activated') res(); else rej(new Error('no se pudo descargar la versión nueva'));
+      };
+      sw.addEventListener('statechange', revisar);
+      revisar();
+    });
+  }
+  // Primero descarga todo y solo después reemplaza: la app nunca queda sin copia para abrir sin señal.
+  async function renovarCaches() {
+    if (!window.caches) return;
+    const nombres = await caches.keys(), pre = prefijo(), num = n => Number(n.slice(pre.length).replace(/\D/g, ''));
+    const propias = nombres.filter(n => n.startsWith(pre)).sort((a, b) => num(a) - num(b));
+    const vigente = propias.pop() || pre + version;
+    const cache = await caches.open(vigente);
+    const urls = new Set((await cache.keys()).map(r => r.url).concat(base(), base() + 'index.html'));
+    const nuevos = await Promise.all([...urls].map(async u => [u, await descargar(u)]));
+    if (!nuevos.find(([u]) => u === base() + 'index.html')[1].ok) throw new Error('el servidor no entregó la aplicación');
+    for (const [u, r] of nuevos) if (r.ok) await cache.put(u, r);
+    for (const n of propias) await caches.delete(n);
+    for (const n of nombres.filter(x => /^recinv-alpina-donmaiz-v[\d.]+$/.test(x))) {
+      const guardados = await (await caches.open(n)).keys();
+      if (guardados.length && guardados.every(r => r.url.startsWith(base()))) await caches.delete(n);
+    }
+  }
+  async function actualizar() {
+    const sinSenal = 'Sin señal: no se cambió nada. Intente cuando tenga internet.';
+    if (navigator.onLine === false) { msg(sinSenal); return; }
+    msg('Buscando actualización…');
+    try {
+      const r = await descargar(base() + 'index.html');
+      if (!r.ok) throw new Error('el servidor no respondió');
+    } catch (e) { console.warn(e); msg(sinSenal); return; }
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await reg.update();
+      const nueva = reg.installing || reg.waiting;
+      // La versión nueva descarga sus archivos y limpia las cachés viejas al activarse.
+      if (nueva) { msg('Instalando la versión nueva…'); await esperarActivacion(nueva); }
+      else await renovarCaches();
+    }
+    window.appRecargar();
+  }
+  boton.addEventListener('click', async () => {
+    boton.disabled = true;
+    try { await actualizar(); }
+    catch (e) { console.error(e); msg('No se pudo actualizar (' + e.message + '). La app sigue como estaba.'); }
+    finally { boton.disabled = false; }
+  });
 })();
 </script>
 </body>

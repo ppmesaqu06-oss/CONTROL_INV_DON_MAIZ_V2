@@ -1,3 +1,7 @@
+# Control Inv Don Maíz — una sola app
+Incluye Recibo (con pesos por viaje, correo y Drive), Inventario Cíclico, Averías, Corta Fecha, acceso por centro y Separación.
+Los mismos `index.html`, `sw.js`, `manifest.json` e iconos sirven en cualquier repositorio: se copian tal cual.
+
 # Separación por almacén
 
 ## 1. Dos formas de trabajar
@@ -42,6 +46,10 @@ Con servidor, el avance de un almacén lo ven los demás equipos cuando se cierr
 Reporte por turno (06-14, 14-22, 22-06), Exportar registro (Excel) y avisos por WhatsApp.
 La hoja «Lecturas» del Excel contiene solo las lecturas hechas en ese equipo.
 
+## Actualizar la app
+Botón **🔄 Actualizar app** (arriba, junto a la versión). Con señal descarga la última versión y recarga;
+sin señal avisa y no cambia nada. No borra registros ni avance.
+
 ## Pruebas (desarrollo)
 Requieren `jsdom` (indique con `NODE_PATH` un `node_modules` que lo tenga):
 
@@ -49,7 +57,12 @@ Requieren `jsdom` (indique con `NODE_PATH` un `node_modules` que lo tenga):
     node tests/test_sw_manifest.js
     node tests/test_separacion.js
     node tests/test_local.js
+    node tests/test_actualizar.js
+    node tests/test_regresion.js
+
+`test_regresion.js` compara con `tests/inventario_base.json` (funciones, claves, ids, opciones y botones de las versiones anteriores).
+No regenere ese archivo para ocultar una pérdida; solo al retirar algo a propósito.
     node tests/test_excel_real.js "ruta.xlsx=ALMACENES,UNIDADES"
 
 No copie Excel reales ni nombres de clientes dentro del repositorio.
-Al cambiar `index.html`, suba la versión de `CACHE` en `sw.js`.
+Al cambiar `index.html`, suba `VERSION` en `sw.js`, y `APP_VERSION` y `appVersion` en `index.html` (los tres iguales).

@@ -4,9 +4,15 @@
    Además recibe los archivos enviados con «Compartir» (Android instalada).
    Al cambiar index.html hay que subir la versión de CACHE. */
 
-const PREFIJO = 'recinv-alpina-donmaiz-';
-const CACHE = PREFIJO + 'v4';
-const COMPARTIDOS = 'donmaiz-compartidos';
+const VERSION = 'v6.0';
+// Varias apps comparten el origen (un repositorio por ruta): cada nombre de caché
+// lleva la ruta de este scope, así una no borra ni lee la de otra.
+const RUTA = new URL(self.registration.scope).pathname;
+const PREFIJO = 'recinv-alpina-donmaiz:' + RUTA + ':';
+const CACHE = PREFIJO + VERSION;
+const COMPARTIDOS = 'donmaiz-compartidos:' + RUTA;
+// Nombre que usaban las versiones anteriores, sin ruta.
+const ANTERIOR = /^recinv-alpina-donmaiz-v[\d.]+$/;
 
 const ASSETS = [
   './',
@@ -17,25 +23,41 @@ const ASSETS = [
   './apple-touch-icon.png'
 ];
 
+const PRINCIPAL = './index.html';
+
 self.addEventListener('install', event => {
-  // cache:'reload' evita guardar el index.html viejo que el navegador tenga en su caché HTTP.
-  // Si la descarga falla, la instalación falla y sigue sirviendo la versión anterior.
-  event.waitUntil(
-    caches.open(CACHE)
-      .then(cache => cache.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
-  );
+  // cache:'reload' evita guardar lo que el navegador tenga en su caché HTTP.
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // Cada archivo por separado: si uno falla, los demás igual quedan guardados.
+    await Promise.all(ASSETS.map(async u => {
+      try { await cache.add(new Request(u, { cache: 'reload' })); }
+      catch (e) { console.warn('Se reintentará guardar ' + u, e); }
+    }));
+    // Sin la página principal NO se instala: sigue la versión que ya tenía el celular.
+    if (!(await cache.match(PRINCIPAL))) {
+      await caches.delete(CACHE);
+      throw new Error('No se pudo guardar la app (señal inestable). Se reintentará.');
+    }
+    await self.skipWaiting();
+  })());
 });
 
+// Una caché sin ruta en el nombre solo es nuestra si todo su contenido es de este scope.
+async function esAnteriorPropia(nombre) {
+  if (!ANTERIOR.test(nombre)) return false;
+  const guardados = await (await caches.open(nombre)).keys();
+  return guardados.length > 0 && guardados.every(r => r.url.startsWith(self.registration.scope));
+}
+
+async function limpiar() {
+  for (const k of await caches.keys()) {
+    if ((k.startsWith(PREFIJO) && k !== CACHE) || await esAnteriorPropia(k)) await caches.delete(k);
+  }
+}
+
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(
-        // Solo las cachés propias: otras apps del mismo dominio comparten este almacenamiento.
-        keys.filter(k => k.startsWith(PREFIJO) && k !== CACHE).map(k => caches.delete(k))
-      ))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(limpiar().then(() => self.clients.claim()));
 });
 
 async function recibirCompartido(req) {
@@ -67,28 +89,35 @@ self.addEventListener('fetch', event => {
   }
   if (req.method !== 'GET') return;
 
+  // «Actualizar app» pregunta directamente a la red.
+  if (req.cache === 'no-store') return;
+
   // El servidor de separación está en otro dominio y nunca se cachea.
   if (!req.url.startsWith(self.registration.scope)) return;
 
-  event.respondWith(
-    caches.open(CACHE).then(cache => cache.match(req, { ignoreSearch: req.mode === 'navigate' })).then(hit => {
-      if (hit) return hit;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(req, { ignoreSearch: true });
+    const red = fetch(req)
+      .then(res => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          cache.put(req, res.clone()).catch(e => console.warn('No se pudo guardar la copia', e));
+        }
+        return res;
+      })
+      .catch(() => null);
 
-      return fetch(req)
-        .then(res => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => {
-          // Sin red: si piden una página, servimos la app cacheada.
-          if (req.mode === 'navigate') {
-            return caches.open(CACHE).then(c => c.match('./index.html'));
-          }
-          return new Response('', { status: 504, statusText: 'Sin conexión' });
-        });
-    })
-  );
+    if (hit) {
+      event.waitUntil(red);   // actualiza la copia guardada en segundo plano
+      return hit;
+    }
+    const res = await red;
+    if (res) return res;
+    // Sin red: si piden una página, servimos la app guardada.
+    if (req.mode === 'navigate') {
+      const principal = await cache.match(PRINCIPAL);
+      if (principal) return principal;
+    }
+    return new Response('', { status: 504, statusText: 'Sin conexión' });
+  })());
 });
