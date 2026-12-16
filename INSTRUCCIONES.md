@@ -2,6 +2,15 @@
 Incluye Recibo (con pesos por viaje, correo y Drive), Inventario Cíclico, Averías, Corta Fecha, acceso por centro y Separación.
 Los mismos `index.html`, `sw.js`, `manifest.json` e iconos sirven en cualquier repositorio: se copian tal cual.
 
+## Recibo de Rechazos en Cliente
+Operación **Recibo de Rechazos en Cliente**: cliente y responsable (obligatorios), factura y placa (opcionales), y por cada línea
+producto, cantidad, vencimiento, **concepto** y observación. Con **➕ Otro concepto** se crean conceptos propios; solo esos se
+pueden eliminar, sin alterar registros ya hechos. Se exporta o comparte con los mismos botones de las demás operaciones.
+
+## EAN13 en el catálogo
+En **Administrar Catálogo** digite o escanee el EAN13 al crear o editar una referencia (para una existente basta referencia + EAN).
+Un EAN no puede quedar en dos referencias. Se guarda en ese celular.
+
 # Separación por almacén
 
 ## 1. Dos formas de trabajar
@@ -58,6 +67,8 @@ Requieren `jsdom` (indique con `NODE_PATH` un `node_modules` que lo tenga):
     node tests/test_separacion.js
     node tests/test_local.js
     node tests/test_actualizar.js
+    node tests/test_rechazos.js
+    node tests/test_ean.js
     node tests/test_regresion.js
 
 `test_regresion.js` compara con `tests/inventario_base.json` (funciones, claves, ids, opciones y botones de las versiones anteriores).
