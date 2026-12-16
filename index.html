@@ -151,6 +151,9 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
 .sep-flash{position:fixed;inset:0;z-index:10001;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:900;font-size:2em;padding:20px;opacity:.95;pointer-events:none;}
 .sep-flash.bien,.sep-flash.mal{display:flex;}
 .sep-panel{border-top:4px solid var(--yellow);}
+.sep-mios{display:flex;align-items:center;gap:8px;}
+.sep-mios input{width:22px;height:22px;flex:0 0 auto;}
+#sepAvanzado summary{cursor:pointer;padding:6px 0;}
 .sep-nums{display:flex;justify-content:space-around;text-align:center;}
 .sep-nums strong{display:block;font-size:2.4em;color:var(--blue-2);}
 .sep-nums small{font-weight:800;color:var(--muted);text-transform:uppercase;}
@@ -316,6 +319,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
       <label class="lbl" for="sepResp">👤 Responsable</label>
       <div class="form-group"><input type="text" id="sepResp" placeholder="Su nombre" autocomplete="off"></div>
       <div id="sepMsg" class="sep-msg" role="status"></div>
+      <div id="sepModo" class="sep-alerta" style="display:none">📵 Modo en este celular: los demás no ven su avance; repartan los almacenes.</div>
       <div id="sepBanner" class="sep-banner" aria-live="assertive"></div>
     </section>
 
@@ -329,6 +333,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
         <div class="form-group"><label for="sepCiudad">Ciudad</label><select id="sepCiudad"></select></div>
         <div class="form-group"><label for="sepAlm">Almacén / dependencia</label><select id="sepAlm"></select></div>
       </div>
+      <label class="sep-mios" id="sepSoloMiosBox" style="display:none"><input type="checkbox" id="sepSoloMios"> Ver solo mis almacenes (márquelos con ☆ en la lista)</label>
       <button type="button" class="btn btn-slate" id="sepAbrir">📦 ABRIR ALMACÉN</button>
     </section>
 
@@ -339,6 +344,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
       <button type="button" class="btn btn-dl btn-small" id="sepRefrescar">🔄 Actualizar</button>
       <div id="sepEstado" class="sep-nota-gris"></div>
       <div id="sepLista"></div>
+      <div class="actions-row"><button type="button" class="btn btn-danger btn-small" id="sepQuitar" style="display:none">🗑️ Quitar este pedido de este celular</button></div>
     </section>
 
     <section class="card">
@@ -362,9 +368,12 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
       <b>iPhone:</b> en WhatsApp o el correo, abra el archivo → Compartir → <b>Guardar en Archivos</b>; luego toque «Elegir archivo Excel».</p>
       <div id="sepPreview"></div>
       <hr class="sep">
+      <details id="sepAvanzado">
+      <summary class="sep-nota-gris">Opción avanzada: servidor compartido</summary>
       <label for="sepUrl">Enlace del servidor de separación (Apps Script)</label>
       <div class="form-group"><input type="url" id="sepUrl" placeholder="https://…/exec" autocomplete="off"></div>
       <button type="button" class="btn btn-slate btn-small" id="sepUrlGuardar">Guardar enlace</button>
+      </details>
     </section>
   </div>
   <div id="sepDlg" class="sep-dlg"></div>
@@ -1507,7 +1516,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const K = {
     url: 'donmaiz_sep_url', resp: 'donmaiz_sep_resp', disp: 'donmaiz_sep_disp', vista: 'donmaiz_sep_vista',
     pend: 'donmaiz_sep_pend', ped: 'donmaiz_sep_ped', datos: 'donmaiz_sep_datos', abierto: 'donmaiz_sep_abierto',
-    marcas: 'donmaiz_sep_marcas', log: 'donmaiz_sep_log'
+    marcas: 'donmaiz_sep_marcas', log: 'donmaiz_sep_log', local: 'donmaiz_sep_local', ciudad: 'donmaiz_sep_ciudad',
+    mios: 'donmaiz_sep_mios', soloMios: 'donmaiz_sep_solo_mios'
   };
   const MOTIVOS = ['Faltante físico', 'Daño de bodega', 'Error teórico'];
   const TURNOS = { '1': 6, '2': 14, '3': 22 };
@@ -1677,6 +1687,130 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     } catch (e) { msg(e.message || String(e), true); sonar(false); }
   }
 
+  /* ---------- modo en este celular ----------
+     Sin enlace de servidor, este adaptador responde lo mismo que el .gs (pedidos,
+     registro, cargar, tomar, liberar, confirmar) y guarda en el equipo, así la
+     pantalla es una sola. No hay bloqueos por persona: es un solo celular. */
+  const soloLocal = () => !texto(K.url);
+  const SIN_ESPACIO = 'No hay espacio en este celular. Exporte el registro y quite pedidos viejos.';
+  const estadoLocal = () => leer(K.local, { pedidos: [], porPedido: {} });
+  function escribirLocal(estado) {
+    const s = JSON.stringify(estado);
+    try { localStorage.setItem(K.local, s); return; }
+    catch (e) { console.warn('Sin espacio; se recorta el registro de lecturas', e); }
+    try {
+      localStorage.setItem(K.log, JSON.stringify(leer(K.log, []).slice(-200)));
+      localStorage.setItem(K.local, s);
+    } catch (e) { throw new Error(SIN_ESPACIO); }
+  }
+  const falla = (m, extra) => Object.assign(new Error(m), { datos: Object.assign({ error: m }, extra) });
+  function cargarLocal(c) {
+    const estado = estadoLocal(), p = c.pedido;
+    if (estado.porPedido[p.id]) return { ok: true, nuevo: false, pedido: p.id };
+    const nuevas = new Set(p.almacenes.flatMap(a => a.facturas));
+    const repetidas = estado.pedidos.map(ant => {
+      const con = estado.porPedido[ant.id].almacenes.filter(a => a.facturas.some(f => nuevas.has(f)));
+      return {
+        pedido: ant.id, nombre: ant.nombre, cargado: ant.cargado, por: ant.por,
+        facturas: new Set(con.flatMap(a => a.facturas.filter(f => nuevas.has(f)))).size,
+        almacenes: con.length, separados: con.filter(a => a.estado === 'Separado').length
+      };
+    }).filter(r => r.facturas);
+    if (repetidas.length && c.forzar !== true) throw falla('hay facturas que ya estan en otro pedido', { duplicado: repetidas });
+    const almacenes = p.almacenes.map(a => ({
+      clave: a.clave, nombre: a.nombre, dependencia: a.dependencia, ciudad: a.ciudad, facturas: a.facturas,
+      lineas: a.lineas.length, unidades: a.lineas.reduce((s, l) => s + l.pedida, 0),
+      estado: 'Pendiente', operario: '', tomado: '', separado: '', separadas: 0, faltantes: 0, liberadoPor: ''
+    }));
+    const lineas = p.almacenes.flatMap(a => a.lineas.map(l => ({
+      clave: a.clave, id: l.id, ref: l.ref, item: l.item, ean: l.ean, nota: l.nota, pedida: l.pedida,
+      separada: null, faltante: null, motivo: '', manual: false, por: '', hora: ''
+    })));
+    escribirLocal({
+      pedidos: estado.pedidos.concat({
+        id: p.id, nombre: p.nombre, cargado: new Date().toISOString(), por: c.operario,
+        almacenes: almacenes.length, unidades: almacenes.reduce((s, a) => s + a.unidades, 0)
+      }),
+      porPedido: Object.assign({}, estado.porPedido, { [p.id]: { almacenes, lineas } })
+    });
+    return { ok: true, nuevo: true, pedido: p.id };
+  }
+  function moverLocal(c) {
+    const estado = estadoLocal(), ped = estado.porPedido[c.pedido];
+    const a = ped && ped.almacenes.find(x => x.clave === c.clave);
+    if (!a) throw falla('almacen no encontrado');
+    const guardarAlm = (cambios, lineas) => {
+      const nuevo = Object.assign({}, a, cambios);
+      escribirLocal({
+        pedidos: estado.pedidos,
+        porPedido: Object.assign({}, estado.porPedido, {
+          [c.pedido]: { almacenes: ped.almacenes.map(x => x === a ? nuevo : x), lineas: lineas || ped.lineas }
+        })
+      });
+      return nuevo;
+    };
+    const suyas = ped.lineas.filter(l => l.clave === c.clave);
+    if (c.accion === 'tomar') {
+      if (a.estado === 'Separado') throw falla('ese almacen ya esta separado');
+      return { ok: true, almacen: guardarAlm({ estado: 'Ocupado', operario: c.operario, tomado: new Date().toISOString() }), lineas: suyas };
+    }
+    if (c.accion === 'liberar') {
+      if (a.estado === 'Separado') throw falla('ese almacen ya esta separado');
+      guardarAlm({ estado: 'Pendiente', operario: '', tomado: '', liberadoPor: c.operario });
+      return { ok: true };
+    }
+    const envio = new Map(c.lineas.map(l => [l.id, l]));
+    if (!suyas.every(l => envio.has(l.id) && envio.get(l.id).separada >= 0 && envio.get(l.id).separada <= l.pedida))
+      throw falla('cantidades invalidas o incompletas');
+    if (suyas.some(l => envio.get(l.id).separada < l.pedida && !envio.get(l.id).motivo)) throw falla('falta el motivo del faltante');
+    const separadas = suyas.reduce((s, l) => s + envio.get(l.id).separada, 0);
+    const faltantes = suyas.reduce((s, l) => s + l.pedida, 0) - separadas;
+    if (a.estado !== 'Separado') {
+      guardarAlm({ estado: 'Separado', operario: c.operario, separado: new Date().toISOString(), separadas, faltantes },
+        ped.lineas.map(l => {
+          if (l.clave !== c.clave) return l;
+          const e = envio.get(l.id);
+          return Object.assign({}, l, { separada: e.separada, faltante: l.pedida - e.separada, motivo: e.motivo, manual: e.manual, por: e.por, hora: e.hora });
+        }));
+    }
+    return { ok: true, separadas, faltantes };
+  }
+  function apiLocal(consulta, cuerpo) {
+    if (cuerpo) return cuerpo.accion === 'cargar' ? cargarLocal(cuerpo) : moverLocal(cuerpo);
+    const q = new URLSearchParams(consulta), estado = estadoLocal();
+    if (q.get('action') === 'pedidos') return { ok: true, pedidos: estado.pedidos };
+    return Object.assign({ ok: true }, estado.porPedido[q.get('pedido')] || { almacenes: [], lineas: [] });
+  }
+  function quitarPedido() {
+    const estado = estadoLocal(), p = estado.pedidos.find(x => x.id === datos.ped);
+    if (!p) return;
+    const sinCerrar = datos.almacenes.filter(a => a.estado !== 'Separado').length;
+    if (!window.confirm('¿Quitar «' + p.nombre + '» de este celular? Se borra su avance (' + sinCerrar + ' almacén(es) sin cerrar). Exporte el registro antes si lo necesita.')) return;
+    const porPedido = Object.assign({}, estado.porPedido);
+    delete porPedido[p.id];
+    try { escribirLocal({ pedidos: estado.pedidos.filter(x => x.id !== p.id), porPedido }); }
+    catch (e) { msg(e.message, true); return; }
+    marcas = Object.fromEntries(Object.entries(marcas).filter(([k]) => !k.startsWith(p.id + '|')));
+    guardar(K.marcas, marcas);
+    msg('Pedido quitado.');
+    refrescar();
+  }
+  const misClaves = () => leer(K.mios, {})[datos.ped] || [];
+  function alternarMio(clave) {
+    const actuales = misClaves();
+    guardar(K.mios, Object.assign({}, leer(K.mios, {}), {
+      [datos.ped]: actuales.includes(clave) ? actuales.filter(c => c !== clave) : actuales.concat(clave)
+    }));
+    pintarTodo();
+  }
+  const verSoloMios = () => soloLocal() && texto(K.soloMios) === '1';
+  function pintarModo() {
+    const local = soloLocal();
+    $('sepModo').style.display = $('sepQuitar').style.display = $('sepSoloMiosBox').style.display = local ? '' : 'none';
+    $('sepRefrescar').style.display = local ? 'none' : '';
+    $('sepSoloMios').checked = verSoloMios();
+  }
+
   /* ---------- servidor ---------- */
   function disp() {
     let d = texto(K.disp);
@@ -1685,8 +1819,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   // Sin cuerpo consulta (GET); con cuerpo escribe (POST text/plain: sin preflight).
   async function api(consulta, cuerpo) {
+    if (soloLocal()) return apiLocal(consulta, cuerpo);
     let url = texto(K.url);
-    if (!url) throw new Error('Configure el enlace del servidor de separación (al final de esta pantalla).');
     const op = {};
     const ac = window.AbortController ? new AbortController() : null;
     if (ac) op.signal = ac.signal;
@@ -1733,7 +1867,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   function filtrados() {
     if (abierto) return datos.ped === abierto.ped ? datos.almacenes.filter(a => a.clave === abierto.almacen.clave) : [];
     const ciu = $('sepCiudad').value, alm = $('sepAlm').value;
-    return datos.almacenes.filter(a => (!ciu || a.ciudad === ciu) && (!alm || a.clave === alm));
+    const mios = verSoloMios() ? misClaves() : null;
+    return datos.almacenes.filter(a => (!ciu || a.ciudad === ciu) && (!alm || a.clave === alm) && (!mios || mios.includes(a.clave)));
   }
   function porReferencia(almacenes) {
     const por = {}, incl = new Map(almacenes.map(a => [a.clave, a]));
@@ -1756,10 +1891,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
   function pintarFiltros() {
     const ciudades = [...new Set(datos.almacenes.map(a => a.ciudad).filter(Boolean))].sort();
-    opciones($('sepCiudad'), 'Todas las ciudades', ciudades.map(c => [c, c]), $('sepCiudad').value);
-    const ciu = $('sepCiudad').value;
+    // En este celular el filtro de ciudad se recuerda al cerrar la app.
+    opciones($('sepCiudad'), 'Todas las ciudades', ciudades.map(c => [c, c]), soloLocal() ? texto(K.ciudad) : $('sepCiudad').value);
+    const ciu = $('sepCiudad').value, mios = verSoloMios() ? misClaves() : null;
     opciones($('sepAlm'), 'Todos los almacenes',
-      datos.almacenes.filter(a => !ciu || a.ciudad === ciu).map(a => [a.clave, nombreAlm(a)]), $('sepAlm').value);
+      datos.almacenes.filter(a => (!ciu || a.ciudad === ciu) && (!mios || mios.includes(a.clave))).map(a => [a.clave, nombreAlm(a)]), $('sepAlm').value);
   }
   function pintarPanel() {
     const l = filtrados();
@@ -1776,7 +1912,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const orden = { Ocupado: 0, Pendiente: 1, Separado: 2 };
     const boton = (acc, t, cls) => '<button type="button" class="btn ' + cls + '" data-sep-acc="' + acc + '">' + t + '</button>';
     $('sepLista').innerHTML = filtrados().slice().sort((a, b) => orden[a.estado] - orden[b.estado]).map(a => {
-      const mio = a.operario === texto(K.resp).trim();
+      const local = soloLocal(), mio = local || a.operario === texto(K.resp).trim();
+      const estrella = local ? boton('mio', misClaves().includes(a.clave) ? '★ Es mío (quitar)' : '☆ Marcar como mío', 'btn-dl') : '';
       const avance = a.estado === 'Separado'
         ? a.separadas + ' de ' + a.unidades + ' und' + (a.faltantes ? ' · faltaron ' + a.faltantes : '')
         : a.lineas + ' líneas · ' + a.unidades + ' und';
@@ -1785,14 +1922,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           : boton('ver', 'VER Y REPORTAR', 'btn-dl');
       return '<div class="sep-item ' + esc(a.estado) + '" data-sep-clave="' + esc(a.clave) + '"><b>' + esc(nombreAlm(a)) + '</b>' +
         (a.ciudad ? '<br>' + esc(a.ciudad) : '') + (a.facturas.length > 1 ? ' · ⚠️ ' + a.facturas.length + ' facturas' : '') +
-        '<br>' + esc(a.estado) + (a.operario ? ' · ' + esc(a.operario) : '') + ' · ' + esc(avance) + botones + '</div>';
+        '<br>' + esc(a.estado) + (a.operario ? ' · ' + esc(a.operario) : '') + ' · ' + esc(avance) + botones + estrella + '</div>';
     }).join('');
   }
   function pintarTodo() { pintarFiltros(); pintarPanel(); pintarLista(); }
 
   async function refrescar() {
     const est = $('sepEstado');
-    if (!texto(K.url)) { est.textContent = 'Configure el enlace del servidor de separación.'; return; }
+    pintarModo();
     est.textContent = 'Cargando…';
     try {
       const pedidos = (await api('action=pedidos')).pedidos || [];
@@ -1811,8 +1948,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         est.textContent = listos + ' de ' + datos.almacenes.length + ' almacenes separados · actualizado ' +
           new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
       }
-      guardar(K.datos, datos);
+      if (!soloLocal()) guardar(K.datos, datos);   // en modo local ya está en el equipo
       pintarTodo();
+      if (abierto) pintarPanel();
     } catch (e) { est.textContent = e.message; }
   }
 
@@ -1824,7 +1962,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       pend.unidades + ' unidades</b><br>' + pend.lineas + ' líneas' + (pend.notas ? ' · ' + pend.notas + ' con nota especial' : '') +
       (varias.length ? '<div class="sep-alerta">⚠️ ' + varias.length + ' almacén(es) con más de una factura:<br>' +
         varias.map(a => esc(nombreAlm(a)) + ': ' + esc(a.facturas.join(', '))).join('<br>') + '</div>' : '') +
-      '<button type="button" class="btn btn-save" id="sepSubir">⬆️ SUBIR PEDIDO</button>' +
+      '<button type="button" class="btn btn-save" id="sepSubir">' + (soloLocal() ? '📱 USAR EN ESTE CELULAR' : '⬆️ SUBIR PEDIDO') + '</button>' +
       '<button type="button" class="btn btn-danger" id="sepCancelar">CANCELAR</button></div>';
     $('sepSubir').onclick = () => subir(false);
     $('sepCancelar').onclick = () => { borrarPend(); msg(''); };
@@ -2084,7 +2222,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           almacenes: datos.almacenes.map(a => a.clave === almacen.clave ? almacen : a),
           lineas: datos.lineas.map(l => (l.clave === almacen.clave && lineas.find(x => x.id === l.id)) || l)
         };
-        guardar(K.datos, datos);
+        if (!soloLocal()) guardar(K.datos, datos);
       }
       abierto = { ped: actual.ped, almacen, lineas };
       guardar(K.abierto, abierto);
@@ -2107,12 +2245,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       (conNota.length ? '\n\n📌 *Con nota especial*\n' + conNota.map(det).join('\n') : ''));
   }
   function reporteAvance() {
-    const und = datos.almacenes.reduce((s, a) => s + a.unidades, 0);
-    const listos = datos.almacenes.filter(a => a.estado === 'Separado');
+    // En este celular el avance es de lo que se está viendo (mis almacenes / ciudad).
+    const alcance = soloLocal() ? filtrados() : datos.almacenes;
+    const und = alcance.reduce((s, a) => s + a.unidades, 0);
+    const listos = alcance.filter(a => a.estado === 'Separado');
     const sep = listos.reduce((s, a) => s + a.separadas, 0), falta = listos.reduce((s, a) => s + a.faltantes, 0);
-    const faltan = datos.almacenes.filter(a => a.estado !== 'Separado')
+    const faltan = alcance.filter(a => a.estado !== 'Separado')
       .map(a => '• ' + nombreAlm(a) + (a.estado === 'Ocupado' ? ' (lo tiene ' + a.operario + ')' : ''));
-    whatsapp('📊 *Avance de separación*\n🏬 ' + listos.length + ' de ' + datos.almacenes.length + ' almacenes\n🔢 ' + sep + ' de ' + und + ' unidades' +
+    whatsapp('📊 *Avance de separación*\n🏬 ' + listos.length + ' de ' + alcance.length + ' almacenes\n🔢 ' + sep + ' de ' + und + ' unidades' +
       (falta ? '\n❌ Faltantes: ' + falta : '') + (faltan.length ? '\n\nPendientes:\n' + faltan.join('\n') : '\n\n✅ Pedido completo.'));
   }
   // Turnos: 1 = 06-14, 2 = 14-22, 3 = 22-06 (la fecha es la del día en que empieza).
@@ -2196,10 +2336,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     guardar(K.vista, si ? '1' : '');
     if (!si) return;
     $('main_title').textContent = 'Separación por Almacén Alpina - Don Maíz';
+    pintarModo();
     pintarPreview();
     pintarFiltros();
     pintarDetalle();
-    if (!abierto) refrescar();
+    if (soloLocal() || !abierto) refrescar();
   }
   function irASeparacion() {
     $('operation_mode').value = 'separacion';
@@ -2234,6 +2375,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (u && !/^https:\/\//i.test(u)) { msg('El enlace debe empezar por https://', true); return; }
     guardar(K.url, u);
     msg(u ? 'Enlace guardado.' : 'Enlace borrado.');
+    pintarModo();
+    pintarPreview();
     refrescar();
   };
   $('sepElegir').onclick = () => $('sepFile').click();
@@ -2249,7 +2392,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (abierto) { msg('Vuelva a la lista antes de cargar otro pedido.', true); return; }
     cargarArchivo(f);
   });
-  $('sepCiudad').onchange = () => { $('sepAlm').value = ''; pintarTodo(); };
+  $('sepCiudad').onchange = () => { guardar(K.ciudad, $('sepCiudad').value); $('sepAlm').value = ''; pintarTodo(); };
+  $('sepSoloMios').onchange = e => { guardar(K.soloMios, e.target.checked ? '1' : ''); $('sepAlm').value = ''; pintarTodo(); };
+  $('sepQuitar').onclick = quitarPedido;
   $('sepAlm').onchange = () => { pintarPanel(); pintarLista(); };
   $('sepAbrir').onclick = () => {
     const a = datos.almacenes.find(x => x.clave === $('sepAlm').value);
@@ -2260,7 +2405,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   $('sepPed').onchange = e => { guardar(K.ped, e.target.value); refrescar(); };
   $('sepLista').onclick = e => {
     const b = e.target.closest('[data-sep-acc]');
-    if (b) accion(b.closest('[data-sep-clave]').getAttribute('data-sep-clave'), b.getAttribute('data-sep-acc'));
+    if (!b) return;
+    const clave = b.closest('[data-sep-clave]').getAttribute('data-sep-clave'), acc = b.getAttribute('data-sep-acc');
+    if (acc === 'mio') alternarMio(clave); else accion(clave, acc);
   };
   $('sepDetalle').onclick = e => {
     const b = e.target.closest('[data-sep-elegir],[data-sep-falta],[data-sep-deshacer]');

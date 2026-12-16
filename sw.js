@@ -5,7 +5,7 @@
    Al cambiar index.html hay que subir la versión de CACHE. */
 
 const PREFIJO = 'recinv-alpina-donmaiz-';
-const CACHE = PREFIJO + 'v3';
+const CACHE = PREFIJO + 'v4';
 const COMPARTIDOS = 'donmaiz-compartidos';
 
 const ASSETS = [
