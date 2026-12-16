@@ -1,4 +1,4 @@
-# Control Inv Don Maíz — una sola app
+# DON MAÍZ OpsFlow — una sola app
 Incluye Recibo (con pesos por viaje, correo y Drive), Inventario Cíclico, Averías, Corta Fecha, acceso por centro y Separación.
 Los mismos `index.html`, `sw.js`, `manifest.json` e iconos sirven en cualquier repositorio: se copian tal cual.
 
@@ -36,10 +36,10 @@ El avance guardado en modo «En este celular» no se traslada al servidor.
 Excel del inhouse (`.xlsx`, hoja `GENERAL`). Elija el archivo y pulse **USAR EN ESTE CELULAR** (o **SUBIR PEDIDO** si hay servidor).
 
 - PC: botón o arrastrar y soltar.
-- Android con la app instalada: en WhatsApp o el correo, Compartir -> CONTROL INV.
+- Android con la app instalada: en WhatsApp o el correo, Compartir -> DON MAÍZ OpsFlow.
 - iPhone: abra el archivo -> Compartir -> Guardar en Archivos; luego **Elegir archivo Excel**.
 
-Si en Android no aparece CONTROL INV al compartir: abra la app con señal dos veces, espere unos minutos y, si sigue igual,
+Si en Android no aparece DON MAÍZ OpsFlow al compartir: abra la app con señal dos veces, espere unos minutos y, si sigue igual,
 desinstálela y vuelva a instalarla desde Chrome. No borre los datos del sitio: ahí están sus registros.
 
 ## 3. Separar

@@ -5,6 +5,7 @@ const check = (t, c, x) => { n++; console.log((c ? "  OK    " : "  FALLA ") + t 
 const raiz = path.join(__dirname, "..");
 const m = JSON.parse(fs.readFileSync(path.join(raiz, "manifest.json"), "utf8"));
 
+check("nombre nuevo", m.name === "DON MAÍZ OpsFlow" && m.short_name === "DON MAÍZ OpsFlow" && m.start_url === "./index.html");
 check("id sin cambios", m.id === "recinv-alpina-donmaiz");
 check("start_url sin cambios", m.start_url === "./index.html");
 const s = m.share_target || {};
