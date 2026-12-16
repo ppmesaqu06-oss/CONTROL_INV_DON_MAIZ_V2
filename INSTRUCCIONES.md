@@ -69,6 +69,7 @@ Requieren `jsdom` (indique con `NODE_PATH` un `node_modules` que lo tenga):
     node tests/test_actualizar.js
     node tests/test_rechazos.js
     node tests/test_ean.js
+    node tests/test_clave.js
     node tests/test_regresion.js
 
 `test_regresion.js` compara con `tests/inventario_base.json` (funciones, claves, ids, opciones y botones de las versiones anteriores).

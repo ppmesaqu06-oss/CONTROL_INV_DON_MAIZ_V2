@@ -7,8 +7,14 @@ const { inventariar } = require("./_inventario");
 
 const base = JSON.parse(fs.readFileSync(path.join(__dirname, "inventario_base.json"), "utf8"));
 const actual = inventariar(fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8"));
-// Retirado a propósito: el campo visible «Descripción» (el id «desc» sigue, oculto).
-const RETIRADO = { botones: [] };
+// Retirado a propósito: el campo visible «Descripción» (el id «desc» sigue, oculto)
+// y el aviso flotante «Instalar» (se instala desde el menú del navegador).
+const RETIRADO = {
+  funciones: ["cerrarBannerInstalacion", "instalarApp", "mostrarBanner"],
+  claves: ["recinv_install_dismissed"],
+  ids: ["installBanner", "installBtn", "installIcon", "installSub"],
+  botones: ["Instalar", "✕"]
+};
 
 (async () => {
   for (const [origen, inv] of Object.entries(base)) {
@@ -33,6 +39,10 @@ const RETIRADO = { botones: [] };
   elegir("separacion");
   check("Separación oculta los pesos y se activa", d.getElementById("pesoSection").style.display === "none" && d.body.classList.contains("sep-on"));
   check("centro y «Actualizar app» en pantalla principal", !!d.querySelector(".brand-card #centroBtn") && !!d.querySelector(".brand-card #btnActualizarApp"));
+  check("sin aviso flotante de instalación", !d.getElementById("installBanner") && !/pantalla de inicio/.test(d.body.innerHTML.replace(/<script[\s\S]*?<\/script>/g, "")));
+  const ev = new w.Event("beforeinstallprompt", { cancelable: true });
+  w.dispatchEvent(ev);
+  check("se evita el mini-aviso del navegador", ev.defaultPrevented);
   check("aviso de versión nueva disponible", !!d.getElementById("updateToast"));
   fin();
 })().catch((e) => { console.log(e); process.exit(1); });
